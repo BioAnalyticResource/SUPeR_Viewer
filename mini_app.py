@@ -1,8 +1,8 @@
-#!/usr/bin/env python3
+#!/home/dev/sc-eFP_Browser_venv/bin/python3
 """
 eFP Viewer — CGI Script
 ========================
-Loads an H5AD file once, then produces a single HTML page containing:
+Fetches pseudobulk and UMAP data from the BAR API, then produces a single HTML page containing:
   1. A colored eFP SVG (tissue expression browser)
   2. An interactive Plotly UMAP with cell-type dropdown
 
@@ -27,12 +27,12 @@ import re
 warnings.filterwarnings("ignore", category=FutureWarning)
 
 # ──────────────────────────────────────────────────────────────────────────────
-# LOCAL MODE — BAR_API on Docker localhost
+# BAR_API — staging endpoints (api_dev)
 # ──────────────────────────────────────────────────────────────────────────────
 
-BAR_API_BASE = "http://localhost:5000"
+BAR_API_BASE = "https://bar.utoronto.ca/api_dev"
 
-# Resolve SVG templates relative to this script's directory when running locally
+# Resolve SVG templates relative to this script's directory
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # Map dataset key → (expression database name, umap database name | None)
@@ -41,7 +41,10 @@ _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 API_DATABASE_MAP = {
     "arabidopsis_nat": ("arabidopsis_NIE_pseudobulk", "arabidopsis_NIE_umap"),
     "rice": ("rice_OW_pseudobulk", "rice_OW_umap"),
-    "at_root_rs": ("arabidopsis_root_rs_pseudobulk", "arabidopsis_root_shahan_umap"),
+    "at_root_rs": (
+        "arabidopsis_root_shahan_pseudobulk",
+        "arabidopsis_root_shahan_umap",
+    ),
     "at_seed_martin": (
         "arabidopsis_seed_martin_pseudobulk",
         "arabidopsis_seed_martin_umap",
@@ -93,122 +96,98 @@ DATASETS = {
     "arabidopsis_nat": {
         "label": "Arabidopsis Drought (Illouz-Eliaz et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/arabidopsis_nat.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/illouz-eliaz_2025_at.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "illouz-eliaz_2025_at.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "illouz-eliaz_2025_at.svg"),
         "umap_col": "label_majorXcondition",
         "opacity": 1.0,
     },
     "rice": {
         "label": "Rice Drought-Salinity (Robertson et al., 2026)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/RiceOW.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/robertson_2026_rice.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "robertson_2026_rice.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "robertson_2026_rice.svg"),
         "umap_col": "CellAnnotation",
         "opacity": 1.0,
     },
     "at_root_rs": {
         "label": "Arabidopsis Root (Shahan et al., 2022)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_root_shahan.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/shahan_2022_at_root.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "shahan_2022_at_root.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "shahan_2022_at_root.svg"),
         "umap_col": "Celltype",
         "opacity": 1.0,
     },
     "at_seed_martin": {
         "label": "Arabidopsis Seed (Martin et al., 2026)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_seed_martin.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/martin_2026_at_seed.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "martin_2026_at_seed.svg"),
-        "svg_l3": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/martin_2026_at_seed_l3.svg",
-        "svg_l3_local": os.path.join(_SCRIPT_DIR, "martin_2026_at_seed_l3.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "martin_2026_at_seed.svg"),
         "umap_col": "level_2_annotation_timed",
         "opacity": 1.0,
     },
     "at_flower_lee": {
         "label": "Arabidopsis Flower (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_flower_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_flower.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_flower.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_flower.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_silique_lee": {
         "label": "Arabidopsis Silique (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_silique_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_silique.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_silique.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_silique.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_stem_lee": {
         "label": "Arabidopsis Stem (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_stem_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_stem.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_stem.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_stem.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_shoot_zhang": {
         "label": "Arabidopsis Shoot (Zhang et al., 2021)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_shoot_zhang.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/zhang_2021_at_shoot.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "zhang_2021_at_shoot.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "zhang_2021_at_shoot.svg"),
         "umap_col": "celltype_after",
         "opacity": 1.0,
     },
-    # ── NEW — added alongside their pseudobulk/umap dumps. h5ad/svg paths
-    # here follow the same local naming pattern as at_flower_lee /
-    # at_silique_lee / at_stem_lee above (ds_key + ".h5ad",
-    # "at_{tissue}_template_lee.svg") but are UNVERIFIED guesses — I don't
-    # have visibility into the actual local file layout, so confirm these
-    # against whatever files actually exist under _SCRIPT_DIR / the h5ad
-    # dir before relying on CGI/CLI mode for these datasets. --local mode
-    # (load_all_from_api) doesn't need h5ad at all, only svg_local.
     "at_seed_0d_lee": {
         "label": "Arabidopsis Seed — 0 DAP (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_seed_0d_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_seed_0d.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_seed_0d.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_seed_0d.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_rosette_21d_lee": {
         "label": "Arabidopsis Rosette — 21 DAP (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_rosette_21d_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_rosette_21d.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_rosette_21d.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_rosette_21d.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_rosette_30d_lee": {
         "label": "Arabidopsis Rosette — 30 DAP (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_rosette_30d_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_rosette_30d.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_rosette_30d.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_rosette_30d.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_seedling_3d_lee": {
         "label": "Arabidopsis Seedling — 3 DAP (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_seedling_3d_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_seedling_3d.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_seedling_3d.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_seedling_3d.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_seedling_6d_lee": {
         "label": "Arabidopsis Seedling — 6 DAP (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_seedling_6d_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_seedling_6d.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_seedling_6d.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_seedling_6d.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_seedling_12d_lee": {
         "label": "Arabidopsis Seedling — 12 DAP (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_seedling_12d_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_seedling_12d.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_seedling_12d.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_seedling_12d.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
@@ -302,7 +281,6 @@ DATASET_COLUMNS = {
     },
     "at_seed_martin": {
         "level_2_annotation_timed": "TypexTimepoint",
-        "level_3_annotation_full_timed": "Level 3",
     },
     "at_flower_lee": {
         "CellType": "cell type",
@@ -416,6 +394,39 @@ DEFAULT_DATASET = "arabidopsis_nat"
 DEFAULT_GENE = "AT3G55980"
 DEFAULT_COLUMN = "label_majorXcondition"
 
+# Gene ID patterns, checked before any API call. re.ASCII keeps \d and the
+# case-insensitive letters to plain ASCII.
+_AGI_RE = re.compile(r"^AT[1-5CM]G\d{5}$", re.IGNORECASE | re.ASCII)
+_RICE_RE = re.compile(r"^Os\d{2}g\d{7}$", re.IGNORECASE | re.ASCII)
+
+
+def _check_gene(ds_key, gene):
+    """Return the gene ID to query for ds_key (AGIs upper-cased), or None
+    if it doesn't fit the dataset's pattern."""
+    gene = gene.strip()
+    if ds_key == "rice":
+        return gene if _RICE_RE.fullmatch(gene) else None
+    return gene.upper() if _AGI_RE.fullmatch(gene) else None
+
+
+def _gene_hint(ds_key):
+    example = "Os10g0168500" if ds_key == "rice" else "AT1G01010"
+    return f"Gene ID must look like {example}"
+
+
+def message_page(ds_key, col_key, msg, gene_id=""):
+    """The normal page, header and search form included, with a message where
+    the eFP would be. msg is always one of this script's own strings, and
+    gene_id is only ever a validated ID, never raw user input."""
+    body = f"<p>{msg}</p>"
+    if msg != _UNAVAILABLE_MESSAGE:
+        default = DATASET_DEFAULT_GENES.get(ds_key, DEFAULT_GENE)
+        body += (
+            "<p>Try another gene, or view this dataset's default gene, "
+            f'<a href="?ds={ds_key}&amp;gene={default}">{default}</a>.</p>'
+        )
+    return build_html("", None, gene_id, ds_key, col_key, message=body)
+
 _SEED_SKIP_IDS = {
     "3DAP unlabeled",
     "5DAP unlabeled",
@@ -503,6 +514,11 @@ _VASCULAR_CIRCLE_ID = {
     "W0": "W0_vascular_circle",
     "W15": "W15_vascular_circle",
 }
+
+# NIE's pseudobulk has one row per condition ("D0_Mesophyll", ...) while its
+# UMAP labels are the cell type alone. The UMAP dropdown lists the conditions
+# in this order, the eFP panels' left-to-right order.
+_NAT_CONDITIONS = ("D0", "R15", "W0", "W15")
 
 _ROOT_GENOTYPE_PREFIXES = ("shr2_", "scr4_", "col0_")
 _ROOT_POSITION_PREFIXES = ("top_", "side_", "tip_")
@@ -1026,7 +1042,7 @@ def add_relative_legend_labeled(root, gene_name, log2_max, control_label, n_boxe
     hy += header_fs + 4
     g.append(txt(x0, hy, f"vs {control_label} Control"))
     hy += font_size + 4
-    g.append(txt(x0, hy, "Log\u2082 Ratio"))
+    g.append(txt(x0, hy, "Log fold-change"))
 
     boxes_y0 = y0 + header_h
 
@@ -1191,7 +1207,7 @@ def add_mean_ctrl_circle(root, gene_name, median_ctrl, radius=40):
     circle.set(
         "data-tooltip",
         f"Mean control (CTRL)\nMean_CTRL from pseudobulk dump: {median_ctrl:.4f}\n"
-        f"(log\u2082 ratio = 0 reference)",
+        f"(log fold-change = 0 reference)",
     )
     circle.set("class", "hoverable")
     g.append(circle)
@@ -2114,376 +2130,424 @@ def color_svg(
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-def load_all(
-        h5ad_path,
-        gene_list,
-        cell_type_column_1,
-        cell_type_column_2=None,
-        umap_col="label_majorXcondition",
-):
-    import anndata as ad
-    import numpy as np
-    import pandas as pd
-    import scipy.sparse as sp
-
-    print(f"Loading full H5AD from {h5ad_path}", file=sys.stderr)
-    adata = ad.read_h5ad(h5ad_path)
-    print(f"  {adata.n_obs:,} cells x {adata.n_vars:,} genes", file=sys.stderr)
-
-    # ── Use logcounts layer as X if X is empty (e.g. Lee datasets) ───────
-    if "logcounts" in adata.layers:
-        import scipy.sparse as sp_check
-
-        x = adata.X
-        if (
-                x is None
-                or (sp_check.issparse(x) and x.nnz == 0)
-                or (not sp_check.issparse(x) and x.sum() == 0)
-        ):
-            print("  X matrix empty — using logcounts layer", file=sys.stderr)
-            adata.X = adata.layers["logcounts"]
-
-    if cell_type_column_1 not in adata.obs.columns:
-        raise ValueError(
-            f"Column '{cell_type_column_1}' not found. Available: {list(adata.obs.columns)}"
-        )
-
-    tair_col = None
-    for candidate in ("TAIR_ID", "tair_id", "gene_id"):
-        if candidate in adata.var.columns:
-            tair_col = candidate
-            break
-
-    sym_to_tair = {}
-    tair_to_sym = {}
-    if tair_col:
-        for sym, tair in zip(adata.var_names, adata.var[tair_col]):
-            if isinstance(tair, str) and tair:
-                sym_to_tair[sym.upper()] = tair.upper()
-                tair_to_sym[tair.upper()] = sym
-
-    var_names_upper = {v.upper(): v for v in adata.var_names}
-
-    def resolve(query):
-        q = query.strip().upper()
-        if q in var_names_upper:
-            return var_names_upper[q]
-        if q in tair_to_sym:
-            return tair_to_sym[q]
-        return None
-
-    resolved = [r for g in gene_list if (r := resolve(g))]
-    if not resolved:
-        raise ValueError("No valid genes found in dataset.")
-
-    gene = resolved[0]
-    tair_id = sym_to_tair.get(gene.upper(), "")
-    display_name = (
-        f"{gene}/{tair_id}" if tair_id and tair_id.upper() != gene.upper() else gene
-    )
-
-    gene_idx = adata.var_names.get_loc(gene)
-
-    if cell_type_column_2 == "level_1_annotation_timed":
-        X_col = adata.X[:, gene_idx]
-        if sp.issparse(X_col):
-            X_col = X_col.toarray().ravel()
-        else:
-            X_col = np.asarray(X_col).ravel()
-        X_col = X_col.astype(float)
-
-        cell_types_l2 = adata.obs[cell_type_column_1].astype(str).to_numpy()
-        expression_dict = {
-            str(ct): float(np.mean(X_col[cell_types_l2 == ct]))
-            for ct in pd.unique(cell_types_l2)
-            if (cell_types_l2 == ct).sum() > 0
-        }
-        std_dict = {
-            str(ct): float(np.std(X_col[cell_types_l2 == ct]))
-            for ct in pd.unique(cell_types_l2)
-            if (cell_types_l2 == ct).sum() > 0
-        }
-
-        if cell_type_column_2 in adata.obs.columns:
-            cell_types_l1 = adata.obs[cell_type_column_2].astype(str).to_numpy()
-            for ct in pd.unique(cell_types_l1):
-                mask = cell_types_l1 == ct
-                if mask.sum() > 0:
-                    expression_dict[str(ct)] = float(np.mean(X_col[mask]))
-                    std_dict[str(ct)] = float(np.std(X_col[mask]))
-
-        _add_underscore_id_aliases(expression_dict, std_dict)
-        print(
-            f"  Gene: {display_name}  ({len(expression_dict)} groups, L1+L2)",
-            file=sys.stderr,
-        )
-
-    elif cell_type_column_2 == "Condition":
-        X_col = adata.X[:, gene_idx]
-        if sp.issparse(X_col):
-            X_col = X_col.toarray().ravel()
-        else:
-            X_col = np.asarray(X_col).ravel()
-        X_col = X_col.astype(float)
-
-        cell_types = adata.obs[cell_type_column_1].astype(str).to_numpy()
-        condition = adata.obs[cell_type_column_2].astype(str).to_numpy()
-
-        # Keys: "{Condition}_{CellAnnotation}" — Condition is the first part
-        # so that splitting on the first underscore always gives (cond, ct).
-        expression_dict = {
-            f"{cond}_{ct}": float(
-                np.mean(X_col[(cell_types == ct) & (condition == cond)])
-            )
-            for ct in pd.unique(cell_types)
-            for cond in pd.unique(condition)
-            if ((cell_types == ct) & (condition == cond)).sum() > 0
-        }
-        std_dict = {
-            f"{cond}_{ct}": float(
-                np.std(X_col[(cell_types == ct) & (condition == cond)])
-            )
-            for ct in pd.unique(cell_types)
-            for cond in pd.unique(condition)
-            if ((cell_types == ct) & (condition == cond)).sum() > 0
-        }
-        print(
-            f"  Gene: {display_name}  ({len(expression_dict)} groups, CAxCondition)",
-            file=sys.stderr,
-        )
-        print(f"  Sample keys: {list(expression_dict.keys())[:6]}", file=sys.stderr)
-
-    elif cell_type_column_2 == "Genotype":
-        X_col = adata.X[:, gene_idx]
-        if sp.issparse(X_col):
-            X_col = X_col.toarray().ravel()
-        else:
-            X_col = np.asarray(X_col).ravel()
-        X_col = X_col.astype(float)
-
-        expression_dict = {}
-        std_dict = {}
-
-        h5ad_to_id = {
-            "Col-0 (shr2)_Root endodermis": [
-                "shr2_top_endodermis",
-                "shr2_side_endodermis",
-                "shr2_tip_endodermis",
-            ],
-            "Col-0 (shr2)_Collumella root cap": ["shr2_tip_columella"],
-            "Col-0 (shr2)_Lateral root cap": ["shr2_tip_lateral_root_cap"],
-            "Col-0 (shr2)_Phloem": ["shr2_top_phloem", "shr2_side_phloem"],
-            "Col-0 (shr2)_Root procambium": [
-                "shr2_top_procambium",
-                "shr2_side_procambium",
-            ],
-            "Col-0 (shr2)_Root cortex": [
-                "shr2_tip_cortex",
-                "shr2_top_cortex",
-                "shr2_side_cortex",
-            ],
-            "Col-0 (shr2)_Xylem pole pericycle": ["shr2_xpp_circle"],
-            "Col-0 (shr2)_Protoxylem": ["shr2_proto_circle"],
-            "Col-0 (shr2)_Phloem pole pericycle": ["shr2_ppp_circle"],
-            "Col-0 (shr2)_Metaxylem": ["shr2_meta_circle"],
-            "Ler (scr4)_Root endodermis": [
-                "scr4_top_endodermis",
-                "scr4_side_endodermis",
-                "scr4_tip_endodermis",
-            ],
-            "Ler (scr4)_Collumella root cap": ["scr4_tip_columella"],
-            "Ler (scr4)_Lateral root cap": ["scr4_tip_lateral_root_cap"],
-            "Ler (scr4)_Phloem": ["scr4_top_phloem", "scr4_side_phloem"],
-            "Ler (scr4)_Root procambium": [
-                "scr4_top_procambium",
-                "scr4_side_procambium",
-            ],
-            "Ler (scr4)_Root cortex": [
-                "scr4_tip_cortex",
-                "scr4_top_cortex",
-                "scr4_side_cortex",
-            ],
-            "Ler (scr4)_Xylem pole pericycle": ["scr4_xpp_circle"],
-            "Ler (scr4)_Protoxylem": ["scr4_proto_circle"],
-            "Ler (scr4)_Phloem pole pericycle": ["scr4_ppp_circle"],
-            "Ler (scr4)_Metaxylem": ["scr4_meta_circle"],
-            "Col-0_Root endodermis": [
-                "col0_top_endodermis",
-                "col0_side_endodermis",
-                "col0_tip_endodermis",
-            ],
-            "Col-0_Collumella root cap": ["col0_tip_columella"],
-            "Col-0_Lateral root cap": ["col0_tip_lateral_root_cap"],
-            "Col-0_Phloem": ["col0_top_phloem", "col0_side_phloem"],
-            "Col-0_Root procambium": ["col0_top_procambium", "col0_side_procambium"],
-            "Col-0_Root cortex": [
-                "col0_tip_cortex",
-                "col0_top_cortex",
-                "col0_side_cortex",
-            ],
-            "Col-0_Xylem pole pericycle": ["col0_xpp_circle"],
-            "Col-0_Protoxylem": ["col0_proto_circle"],
-            "Col-0_Phloem pole pericycle": ["col0_ppp_circle"],
-            "Col-0_Metaxylem": ["col0_meta_circle"],
-        }
-
-        cell_types = adata.obs[cell_type_column_1].astype(str).to_numpy()
-        genotype = adata.obs[cell_type_column_2].astype(str).to_numpy()
-        intermediate_avg = {
-            f"{geno}_{ct}": float(
-                np.mean(X_col[(cell_types == ct) & (genotype == geno)])
-            )
-            for ct in pd.unique(cell_types)
-            for geno in pd.unique(genotype)
-            if ((cell_types == ct) & (genotype == geno)).sum() > 0
-               and f"{geno}_{ct}" in h5ad_to_id.keys()
-        }
-        intermediate_std = {
-            f"{geno}_{ct}": float(
-                np.std(X_col[(cell_types == ct) & (genotype == geno)])
-            )
-            for ct in pd.unique(cell_types)
-            for geno in pd.unique(genotype)
-            if ((cell_types == ct) & (genotype == geno)).sum() > 0
-               and f"{geno}_{ct}" in h5ad_to_id.keys()
-        }
-
-        for key in intermediate_avg.keys():
-            for pov in h5ad_to_id[key]:
-                expression_dict[pov] = intermediate_avg[key]
-                std_dict[pov] = intermediate_std[key]
-
-        # Synthetic xylem/phloem std: std of the mean of two independent
-        # groups (equal-weight) = sqrt((std_a^2 + std_b^2) / 4) — the same
-        # formula generate_pseudobulk_dumps.py's post_process_root() uses,
-        # so the CGI/CLI path and the pseudobulk-dump path agree here too.
-        for prefix in ("shr2", "scr4", "col0"):
-            if (
-                    f"{prefix}_proto_circle" not in expression_dict
-                    or f"{prefix}_meta_circle" not in expression_dict
-            ):
-                continue
-            expression_dict[f"{prefix}_top_xylem"] = (
-                                                             expression_dict[f"{prefix}_proto_circle"]
-                                                             + expression_dict[f"{prefix}_meta_circle"]
-                                                     ) / 2
-            std_dict[f"{prefix}_top_xylem"] = (
-                                                      (
-                                                              std_dict[f"{prefix}_proto_circle"] ** 2
-                                                              + std_dict[f"{prefix}_meta_circle"] ** 2
-                                                      )
-                                                      / 4
-                                              ) ** 0.5
-            expression_dict[f"{prefix}_side_xylem"] = expression_dict[
-                f"{prefix}_top_xylem"
-            ]
-            std_dict[f"{prefix}_side_xylem"] = std_dict[f"{prefix}_top_xylem"]
-            expression_dict[f"{prefix}_top_phloem"] = (
-                                                              expression_dict[f"{prefix}_xpp_circle"]
-                                                              + expression_dict[f"{prefix}_ppp_circle"]
-                                                      ) / 2
-            std_dict[f"{prefix}_top_phloem"] = (
-                                                       (
-                                                               std_dict[f"{prefix}_xpp_circle"] ** 2
-                                                               + std_dict[f"{prefix}_ppp_circle"] ** 2
-                                                       )
-                                                       / 4
-                                               ) ** 0.5
-            expression_dict[f"{prefix}_side_phloem"] = expression_dict[
-                f"{prefix}_top_phloem"
-            ]
-            std_dict[f"{prefix}_side_phloem"] = std_dict[f"{prefix}_top_phloem"]
-
-    else:
-        X_col = adata.X[:, gene_idx]
-        if sp.issparse(X_col):
-            X_col = X_col.toarray().ravel()
-        else:
-            X_col = np.asarray(X_col).ravel()
-        X_col = X_col.astype(float)
-
-        cell_types = adata.obs[cell_type_column_1].astype(str).to_numpy()
-        unique_cell_types = pd.unique(cell_types)
-
-        expression_dict = {
-            str(ct): float(np.mean(X_col[cell_types == ct]))
-            for ct in unique_cell_types
-            if (cell_types == ct).sum() > 0
-        }
-        std_dict = {
-            str(ct): float(np.std(X_col[cell_types == ct]))
-            for ct in unique_cell_types
-            if (cell_types == ct).sum() > 0
-        }
-        _add_underscore_id_aliases(expression_dict, std_dict)
-
-    print(
-        f"  Gene: {display_name}  ({len(expression_dict)} cell-type groups)",
-        file=sys.stderr,
-    )
-
-    # ── UMAP ─────────────────────────────────────────────────────────────────
-    umap_data = None
-
-    if "X_umap" in adata.obsm:
-        umap_col_actual = (
-            umap_col if umap_col in adata.obs.columns else cell_type_column_1
-        )
-        umap = np.asarray(adata.obsm["X_umap"])[:, :2].astype(float)
-        labels = adata.obs[umap_col_actual].astype(str).to_numpy()
-
-        X_col_full = adata.X[:, gene_idx]
-        if sp.issparse(X_col_full):
-            X_col_full = X_col_full.toarray().ravel()
-
-        umap_df = pd.DataFrame(
-            {
-                "UMAP_1": umap[:, 0],
-                "UMAP_2": umap[:, 1],
-                "cell_type": labels,
-                "gene_expression": X_col_full.astype(float),
-            }
-        )
-        umap_data = umap_df.replace([np.inf, -np.inf], np.nan).dropna(
-            subset=["UMAP_1", "UMAP_2", "gene_expression"]
-        )
-        print(f"  UMAP rows loaded: {len(umap_data):,}", file=sys.stderr)
-    else:
-        print(
-            "  Warning: X_umap not found — UMAP panel will be skipped", file=sys.stderr
-        )
-
-    print(
-        f"  Final UMAP dataframe size: {len(umap_data) if umap_data is not None else 0:,}",
-        file=sys.stderr,
-    )
-    return expression_dict, display_name, umap_data, std_dict
+# def load_all(
+#         h5ad_path,
+#         gene_list,
+#         cell_type_column_1,
+#         cell_type_column_2=None,
+#         umap_col="label_majorXcondition",
+# ):
+#     import anndata as ad
+#     import numpy as np
+#     import pandas as pd
+#     import scipy.sparse as sp
+#
+#     print(f"Loading full H5AD from {h5ad_path}", file=sys.stderr)
+#     adata = ad.read_h5ad(h5ad_path)
+#     print(f"  {adata.n_obs:,} cells x {adata.n_vars:,} genes", file=sys.stderr)
+#
+#     # ── Use logcounts layer as X if X is empty (e.g. Lee datasets) ───────
+#     if "logcounts" in adata.layers:
+#         import scipy.sparse as sp_check
+#
+#         x = adata.X
+#         if (
+#                 x is None
+#                 or (sp_check.issparse(x) and x.nnz == 0)
+#                 or (not sp_check.issparse(x) and x.sum() == 0)
+#         ):
+#             print("  X matrix empty — using logcounts layer", file=sys.stderr)
+#             adata.X = adata.layers["logcounts"]
+#
+#     if cell_type_column_1 not in adata.obs.columns:
+#         raise ValueError(
+#             f"Column '{cell_type_column_1}' not found. Available: {list(adata.obs.columns)}"
+#         )
+#
+#     tair_col = None
+#     for candidate in ("TAIR_ID", "tair_id", "gene_id"):
+#         if candidate in adata.var.columns:
+#             tair_col = candidate
+#             break
+#
+#     sym_to_tair = {}
+#     tair_to_sym = {}
+#     if tair_col:
+#         for sym, tair in zip(adata.var_names, adata.var[tair_col]):
+#             if isinstance(tair, str) and tair:
+#                 sym_to_tair[sym.upper()] = tair.upper()
+#                 tair_to_sym[tair.upper()] = sym
+#
+#     var_names_upper = {v.upper(): v for v in adata.var_names}
+#
+#     def resolve(query):
+#         q = query.strip().upper()
+#         if q in var_names_upper:
+#             return var_names_upper[q]
+#         if q in tair_to_sym:
+#             return tair_to_sym[q]
+#         return None
+#
+#     resolved = [r for g in gene_list if (r := resolve(g))]
+#     if not resolved:
+#         raise ValueError("No valid genes found in dataset.")
+#
+#     gene = resolved[0]
+#     tair_id = sym_to_tair.get(gene.upper(), "")
+#     display_name = (
+#         f"{gene}/{tair_id}" if tair_id and tair_id.upper() != gene.upper() else gene
+#     )
+#
+#     gene_idx = adata.var_names.get_loc(gene)
+#
+#     if cell_type_column_2 == "level_1_annotation_timed":
+#         X_col = adata.X[:, gene_idx]
+#         if sp.issparse(X_col):
+#             X_col = X_col.toarray().ravel()
+#         else:
+#             X_col = np.asarray(X_col).ravel()
+#         X_col = X_col.astype(float)
+#
+#         cell_types_l2 = adata.obs[cell_type_column_1].astype(str).to_numpy()
+#         expression_dict = {
+#             str(ct): float(np.mean(X_col[cell_types_l2 == ct]))
+#             for ct in pd.unique(cell_types_l2)
+#             if (cell_types_l2 == ct).sum() > 0
+#         }
+#         std_dict = {
+#             str(ct): float(np.std(X_col[cell_types_l2 == ct]))
+#             for ct in pd.unique(cell_types_l2)
+#             if (cell_types_l2 == ct).sum() > 0
+#         }
+#
+#         if cell_type_column_2 in adata.obs.columns:
+#             cell_types_l1 = adata.obs[cell_type_column_2].astype(str).to_numpy()
+#             for ct in pd.unique(cell_types_l1):
+#                 mask = cell_types_l1 == ct
+#                 if mask.sum() > 0:
+#                     expression_dict[str(ct)] = float(np.mean(X_col[mask]))
+#                     std_dict[str(ct)] = float(np.std(X_col[mask]))
+#
+#         _add_underscore_id_aliases(expression_dict, std_dict)
+#         print(
+#             f"  Gene: {display_name}  ({len(expression_dict)} groups, L1+L2)",
+#             file=sys.stderr,
+#         )
+#
+#     elif cell_type_column_2 == "Condition":
+#         X_col = adata.X[:, gene_idx]
+#         if sp.issparse(X_col):
+#             X_col = X_col.toarray().ravel()
+#         else:
+#             X_col = np.asarray(X_col).ravel()
+#         X_col = X_col.astype(float)
+#
+#         cell_types = adata.obs[cell_type_column_1].astype(str).to_numpy()
+#         condition = adata.obs[cell_type_column_2].astype(str).to_numpy()
+#
+#         # Keys: "{Condition}_{CellAnnotation}" — Condition is the first part
+#         # so that splitting on the first underscore always gives (cond, ct).
+#         expression_dict = {
+#             f"{cond}_{ct}": float(
+#                 np.mean(X_col[(cell_types == ct) & (condition == cond)])
+#             )
+#             for ct in pd.unique(cell_types)
+#             for cond in pd.unique(condition)
+#             if ((cell_types == ct) & (condition == cond)).sum() > 0
+#         }
+#         std_dict = {
+#             f"{cond}_{ct}": float(
+#                 np.std(X_col[(cell_types == ct) & (condition == cond)])
+#             )
+#             for ct in pd.unique(cell_types)
+#             for cond in pd.unique(condition)
+#             if ((cell_types == ct) & (condition == cond)).sum() > 0
+#         }
+#         print(
+#             f"  Gene: {display_name}  ({len(expression_dict)} groups, CAxCondition)",
+#             file=sys.stderr,
+#         )
+#         print(f"  Sample keys: {list(expression_dict.keys())[:6]}", file=sys.stderr)
+#
+#     elif cell_type_column_2 == "Genotype":
+#         X_col = adata.X[:, gene_idx]
+#         if sp.issparse(X_col):
+#             X_col = X_col.toarray().ravel()
+#         else:
+#             X_col = np.asarray(X_col).ravel()
+#         X_col = X_col.astype(float)
+#
+#         expression_dict = {}
+#         std_dict = {}
+#
+#         h5ad_to_id = {
+#             "Col-0 (shr2)_Root endodermis": [
+#                 "shr2_top_endodermis",
+#                 "shr2_side_endodermis",
+#                 "shr2_tip_endodermis",
+#             ],
+#             "Col-0 (shr2)_Collumella root cap": ["shr2_tip_columella"],
+#             "Col-0 (shr2)_Lateral root cap": ["shr2_tip_lateral_root_cap"],
+#             "Col-0 (shr2)_Phloem": ["shr2_top_phloem", "shr2_side_phloem"],
+#             "Col-0 (shr2)_Root procambium": [
+#                 "shr2_top_procambium",
+#                 "shr2_side_procambium",
+#             ],
+#             "Col-0 (shr2)_Root cortex": [
+#                 "shr2_tip_cortex",
+#                 "shr2_top_cortex",
+#                 "shr2_side_cortex",
+#             ],
+#             "Col-0 (shr2)_Xylem pole pericycle": ["shr2_xpp_circle"],
+#             "Col-0 (shr2)_Protoxylem": ["shr2_proto_circle"],
+#             "Col-0 (shr2)_Phloem pole pericycle": ["shr2_ppp_circle"],
+#             "Col-0 (shr2)_Metaxylem": ["shr2_meta_circle"],
+#             "Ler (scr4)_Root endodermis": [
+#                 "scr4_top_endodermis",
+#                 "scr4_side_endodermis",
+#                 "scr4_tip_endodermis",
+#             ],
+#             "Ler (scr4)_Collumella root cap": ["scr4_tip_columella"],
+#             "Ler (scr4)_Lateral root cap": ["scr4_tip_lateral_root_cap"],
+#             "Ler (scr4)_Phloem": ["scr4_top_phloem", "scr4_side_phloem"],
+#             "Ler (scr4)_Root procambium": [
+#                 "scr4_top_procambium",
+#                 "scr4_side_procambium",
+#             ],
+#             "Ler (scr4)_Root cortex": [
+#                 "scr4_tip_cortex",
+#                 "scr4_top_cortex",
+#                 "scr4_side_cortex",
+#             ],
+#             "Ler (scr4)_Xylem pole pericycle": ["scr4_xpp_circle"],
+#             "Ler (scr4)_Protoxylem": ["scr4_proto_circle"],
+#             "Ler (scr4)_Phloem pole pericycle": ["scr4_ppp_circle"],
+#             "Ler (scr4)_Metaxylem": ["scr4_meta_circle"],
+#             "Col-0_Root endodermis": [
+#                 "col0_top_endodermis",
+#                 "col0_side_endodermis",
+#                 "col0_tip_endodermis",
+#             ],
+#             "Col-0_Collumella root cap": ["col0_tip_columella"],
+#             "Col-0_Lateral root cap": ["col0_tip_lateral_root_cap"],
+#             "Col-0_Phloem": ["col0_top_phloem", "col0_side_phloem"],
+#             "Col-0_Root procambium": ["col0_top_procambium", "col0_side_procambium"],
+#             "Col-0_Root cortex": [
+#                 "col0_tip_cortex",
+#                 "col0_top_cortex",
+#                 "col0_side_cortex",
+#             ],
+#             "Col-0_Xylem pole pericycle": ["col0_xpp_circle"],
+#             "Col-0_Protoxylem": ["col0_proto_circle"],
+#             "Col-0_Phloem pole pericycle": ["col0_ppp_circle"],
+#             "Col-0_Metaxylem": ["col0_meta_circle"],
+#         }
+#
+#         cell_types = adata.obs[cell_type_column_1].astype(str).to_numpy()
+#         genotype = adata.obs[cell_type_column_2].astype(str).to_numpy()
+#         intermediate_avg = {
+#             f"{geno}_{ct}": float(
+#                 np.mean(X_col[(cell_types == ct) & (genotype == geno)])
+#             )
+#             for ct in pd.unique(cell_types)
+#             for geno in pd.unique(genotype)
+#             if ((cell_types == ct) & (genotype == geno)).sum() > 0
+#                and f"{geno}_{ct}" in h5ad_to_id.keys()
+#         }
+#         intermediate_std = {
+#             f"{geno}_{ct}": float(
+#                 np.std(X_col[(cell_types == ct) & (genotype == geno)])
+#             )
+#             for ct in pd.unique(cell_types)
+#             for geno in pd.unique(genotype)
+#             if ((cell_types == ct) & (genotype == geno)).sum() > 0
+#                and f"{geno}_{ct}" in h5ad_to_id.keys()
+#         }
+#
+#         for key in intermediate_avg.keys():
+#             for pov in h5ad_to_id[key]:
+#                 expression_dict[pov] = intermediate_avg[key]
+#                 std_dict[pov] = intermediate_std[key]
+#
+#         # Synthetic xylem/phloem std: std of the mean of two independent
+#         # groups (equal-weight) = sqrt((std_a^2 + std_b^2) / 4) — the same
+#         # formula generate_pseudobulk_dumps.py's post_process_root() uses,
+#         # so the CGI/CLI path and the pseudobulk-dump path agree here too.
+#         for prefix in ("shr2", "scr4", "col0"):
+#             if (
+#                     f"{prefix}_proto_circle" not in expression_dict
+#                     or f"{prefix}_meta_circle" not in expression_dict
+#             ):
+#                 continue
+#             expression_dict[f"{prefix}_top_xylem"] = (
+#                                                              expression_dict[f"{prefix}_proto_circle"]
+#                                                              + expression_dict[f"{prefix}_meta_circle"]
+#                                                      ) / 2
+#             std_dict[f"{prefix}_top_xylem"] = (
+#                                                       (
+#                                                               std_dict[f"{prefix}_proto_circle"] ** 2
+#                                                               + std_dict[f"{prefix}_meta_circle"] ** 2
+#                                                       )
+#                                                       / 4
+#                                               ) ** 0.5
+#             expression_dict[f"{prefix}_side_xylem"] = expression_dict[
+#                 f"{prefix}_top_xylem"
+#             ]
+#             std_dict[f"{prefix}_side_xylem"] = std_dict[f"{prefix}_top_xylem"]
+#             expression_dict[f"{prefix}_top_phloem"] = (
+#                                                               expression_dict[f"{prefix}_xpp_circle"]
+#                                                               + expression_dict[f"{prefix}_ppp_circle"]
+#                                                       ) / 2
+#             std_dict[f"{prefix}_top_phloem"] = (
+#                                                        (
+#                                                                std_dict[f"{prefix}_xpp_circle"] ** 2
+#                                                                + std_dict[f"{prefix}_ppp_circle"] ** 2
+#                                                        )
+#                                                        / 4
+#                                                ) ** 0.5
+#             expression_dict[f"{prefix}_side_phloem"] = expression_dict[
+#                 f"{prefix}_top_phloem"
+#             ]
+#             std_dict[f"{prefix}_side_phloem"] = std_dict[f"{prefix}_top_phloem"]
+#
+#     else:
+#         X_col = adata.X[:, gene_idx]
+#         if sp.issparse(X_col):
+#             X_col = X_col.toarray().ravel()
+#         else:
+#             X_col = np.asarray(X_col).ravel()
+#         X_col = X_col.astype(float)
+#
+#         cell_types = adata.obs[cell_type_column_1].astype(str).to_numpy()
+#         unique_cell_types = pd.unique(cell_types)
+#
+#         expression_dict = {
+#             str(ct): float(np.mean(X_col[cell_types == ct]))
+#             for ct in unique_cell_types
+#             if (cell_types == ct).sum() > 0
+#         }
+#         std_dict = {
+#             str(ct): float(np.std(X_col[cell_types == ct]))
+#             for ct in unique_cell_types
+#             if (cell_types == ct).sum() > 0
+#         }
+#         _add_underscore_id_aliases(expression_dict, std_dict)
+#
+#     print(
+#         f"  Gene: {display_name}  ({len(expression_dict)} cell-type groups)",
+#         file=sys.stderr,
+#     )
+#
+#     # ── UMAP ─────────────────────────────────────────────────────────────────
+#     umap_data = None
+#
+#     if "X_umap" in adata.obsm:
+#         umap_col_actual = (
+#             umap_col if umap_col in adata.obs.columns else cell_type_column_1
+#         )
+#         umap = np.asarray(adata.obsm["X_umap"])[:, :2].astype(float)
+#         labels = adata.obs[umap_col_actual].astype(str).to_numpy()
+#
+#         X_col_full = adata.X[:, gene_idx]
+#         if sp.issparse(X_col_full):
+#             X_col_full = X_col_full.toarray().ravel()
+#
+#         umap_df = pd.DataFrame(
+#             {
+#                 "UMAP_1": umap[:, 0],
+#                 "UMAP_2": umap[:, 1],
+#                 "cell_type": labels,
+#                 "gene_expression": X_col_full.astype(float),
+#             }
+#         )
+#         umap_data = umap_df.replace([np.inf, -np.inf], np.nan).dropna(
+#             subset=["UMAP_1", "UMAP_2", "gene_expression"]
+#         )
+#         print(f"  UMAP rows loaded: {len(umap_data):,}", file=sys.stderr)
+#     else:
+#         print(
+#             "  Warning: X_umap not found — UMAP panel will be skipped", file=sys.stderr
+#         )
+#
+#     print(
+#         f"  Final UMAP dataframe size: {len(umap_data) if umap_data is not None else 0:,}",
+#         file=sys.stderr,
+#     )
+#     return expression_dict, display_name, umap_data, std_dict
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# API-based loader — replaces load_all() when running locally against BAR_API
+# API-based loader — replaces load_all() in every mode
 # ──────────────────────────────────────────────────────────────────────────────
+
+# The one error string both endpoints share for a valid gene that has no
+# data in this database. Any other failure means the service is unavailable,
+# or (after gene validation) a wrong database name or a contract change.
+_NO_DATA_ERROR = "There are no data found for the given gene"
+_NO_DATA_MESSAGE = "No expression data for this gene in this dataset"
+_UNAVAILABLE_MESSAGE = "The data service is unavailable; try again shortly."
+
+
+class NoDataError(Exception):
+    """The API has no data for this gene in this database."""
+
+
+class ServiceError(Exception):
+    """The API was unreachable, or failed with anything but no-data."""
+
+
+def _api_get(url):
+    """GET a BAR_API endpoint and return its "data". Failures are told apart
+    by the error string, never the status code."""
+    import requests
+
+    try:
+        resp = requests.get(url, timeout=(3, 15))
+        body = resp.json()
+    except (requests.RequestException, ValueError) as e:
+        raise ServiceError(f"{url}: {e}")
+    if body.get("wasSuccessful"):
+        return body["data"]
+    if body.get("error") == _NO_DATA_ERROR:
+        raise NoDataError(url)
+    raise ServiceError(f"{url}: HTTP {resp.status_code}: {body.get('error')}")
+
+
+def _failure_message(e):
+    """Log a failed page load to stderr and return the one-line message to
+    show for it. Call from inside the except block."""
+    if isinstance(e, NoDataError):
+        print(f"  No data: {e}", file=sys.stderr)
+        return _NO_DATA_MESSAGE
+    if isinstance(e, ServiceError):
+        print(f"  Data service error: {e}", file=sys.stderr)
+    else:
+        import traceback
+
+        traceback.print_exc()
+    return _UNAVAILABLE_MESSAGE
 
 
 def load_all_from_api(ds_key, gene_id):
     """
-    Fetch expression and UMAP data from BAR_API on localhost instead of
-    reading h5ad files.  Returns an (expression_dict, gene_name, umap_df,
+    Fetch expression and UMAP data from BAR_API instead of reading h5ad
+    files.  Returns an (expression_dict, gene_name, umap_df,
     std_dict) quadruple — std_dict adds a std_dict (see below) on top of
     the (expression_dict, gene_name, umap_df) triple load_all() returns.
 
     Expression endpoint:
         GET /gene_expression/expression/{expr_db}/{gene_id}
-        Returns rows with data_bot_id (cell-type key), data_signal (mean),
-        and — when present — a standard-deviation field (data_signal_std,
-        std, stdev, or std_dev; BAR API implementations vary). std_dict is
-        keyed identically to expression_dict, one entry per data_bot_id
-        that had a recognizable std field; cell types with no std field in
-        the API response simply have no entry (checked with .get(), not KeyError).
+        Returns {"gene_id", "probset_id", "database", "record_count",
+        "data": [{"name", "value", "value_std"}]}, with value and value_std
+        as strings. std_dict is keyed identically to expression_dict, and
+        gene_id is used as the display name.
 
-    UMAP endpoint:
-        GET /gene_expression/umap/{umap_db}/{gene_id}
-        Returns per-cell records with umap_1, umap_2, expression, cell_type.
+    UMAP endpoints:
+        GET /umap_gene_expression/{umap_db}
+        Returns {cell_id: {"umap_1", "umap_2", "cell_type"}}, the same for
+        every gene.
+        GET /umap_gene_expression/{umap_db}/{gene_id}
+        Returns {cell_id: value}. Sparse: an absent cell_id is a zero.
 
     expression_dict (and therefore std_dict) is the SAME pseudobulk source
     the SVG hover tooltips are built from (see color_svg's raw_val()) — so
@@ -2491,7 +2555,6 @@ def load_all_from_api(ds_key, gene_id):
     are guaranteed to agree; there is no separate computation from the
     per-cell UMAP sample.
     """
-    import requests
     import pandas as pd
     import numpy as np
 
@@ -2504,7 +2567,6 @@ def load_all_from_api(ds_key, gene_id):
     # ── Expression (pseudobulk) ──────────────────────────────────────────
     expression_dict = {}
     std_dict = {}
-    gene_name = gene_id  # fallback display name
 
     if expr_db is None:
         raise ValueError(
@@ -2514,43 +2576,9 @@ def load_all_from_api(ds_key, gene_id):
 
     expr_url = f"{BAR_API_BASE}/gene_expression/expression/{expr_db}/{gene_id}"
     print(f"  Fetching expression: {expr_url}", file=sys.stderr)
-    resp = requests.get(expr_url, timeout=30)
-
-    if resp.status_code != 200:
-        body = (
-            resp.json()
-            if resp.headers.get("content-type", "").startswith("application/json")
-            else {}
-        )
-        err_msg = body.get("error", resp.text[:200])
-        raise ValueError(
-            f"Expression API returned {resp.status_code} for {gene_id} "
-            f"in {expr_db}: {err_msg}"
-        )
-
-    payload = resp.json()
-
-    # Handle BAR API response formats:
-    #   Legacy: { "wasSuccessful": true, "data": { "data": [ {"name","value"}, ... ] } }
-    #   Current: { "wasSuccessful": true, "data": { "expression": [ {"name","value"}, ... ],
-    #                                                "mean_expression": {"name":"Mean_CTRL","value":...} } }
-    mean_row = None
-    if isinstance(payload, dict):
-        inner = payload.get("data", payload)
-        if isinstance(inner, dict):
-            if "expression" in inner:
-                rows = inner.get("expression", [])
-                mean_row = inner.get("mean_expression")
-            else:
-                rows = inner.get("data", [])
-        elif isinstance(inner, list):
-            rows = inner
-        else:
-            rows = []
-    elif isinstance(payload, list):
-        rows = payload
-    else:
-        rows = []
+    data = _api_get(expr_url)
+    gene_name = data["gene_id"]
+    rows = data["data"]
 
     if not rows:
         raise ValueError(
@@ -2558,38 +2586,9 @@ def load_all_from_api(ds_key, gene_id):
             f"Is the gene ID correct and the SQL dump loaded?"
         )
 
-    # Field name for std varies across BAR API deployments — try the known
-    # candidates in order and use whichever is present on the row.
-    _STD_FIELD_CANDIDATES = ("data_signal_std", "std", "stdev", "std_dev")
-
-    def _extract_std(row):
-        for field in _STD_FIELD_CANDIDATES:
-            if row.get(field) is not None:
-                try:
-                    return float(row[field])
-                except (TypeError, ValueError):
-                    return None
-        return None
-
     for row in rows:
-        if isinstance(row, dict):
-            # BAR API uses "name" / "value" (value as string)
-            bot_id = row.get("name") or row.get("data_bot_id", "")
-            signal = row.get("value") or row.get("data_signal", 0.0)
-            if bot_id:
-                expression_dict[str(bot_id)] = float(signal)
-                std_val = _extract_std(row)
-                if std_val is not None:
-                    std_dict[str(bot_id)] = std_val
-
-    if isinstance(mean_row, dict):
-        bot_id = mean_row.get("name") or mean_row.get("data_bot_id", "Mean_CTRL")
-        signal = mean_row.get("value") or mean_row.get("data_signal")
-        if signal is not None:
-            expression_dict[str(bot_id)] = float(signal)
-            std_val = _extract_std(mean_row)
-            if std_val is not None:
-                std_dict[str(bot_id)] = std_val
+        expression_dict[row["name"]] = float(row["value"])
+        std_dict[row["name"]] = float(row["value_std"])
 
     if ds_key == "at_seed_martin":
         _aggregate_seed_3dap_groups(expression_dict)
@@ -2610,62 +2609,40 @@ def load_all_from_api(ds_key, gene_id):
         f"  Expression: {len(expression_dict)} cell-type groups from API",
         file=sys.stderr,
     )
-    if std_dict:
-        print(
-            f"  Std: {len(std_dict)} cell-type groups had a std field", file=sys.stderr
-        )
-    else:
-        print(
-            "  Std: no std field found on any row — check "
-            f"_STD_FIELD_CANDIDATES {_STD_FIELD_CANDIDATES} against the "
-            "actual BAR API response for this endpoint",
-            file=sys.stderr,
-        )
 
     # ── UMAP ─────────────────────────────────────────────────────────────
+    # Both responses key cells by string cell_id. The coordinates are the
+    # same for every gene, so they're fetched once, and only after the gene
+    # call succeeds; a coordinate with no expression key is a zero.
     umap_data = None
 
     if umap_db is not None:
-        umap_url = f"{BAR_API_BASE}/umap_expression/{umap_db}/{gene_id}"
-        print(f"  Fetching UMAP: {umap_url}", file=sys.stderr)
+        cells_url = f"{BAR_API_BASE}/umap_gene_expression/{umap_db}/{gene_id}"
+        coords_url = f"{BAR_API_BASE}/umap_gene_expression/{umap_db}"
+        print(f"  Fetching UMAP expression: {cells_url}", file=sys.stderr)
 
         try:
-            uresp = requests.get(umap_url, timeout=60)
-            if uresp.status_code == 200:
-                upayload = uresp.json()
-                # BAR API nests: { "data": { "data": [ {umap_1, umap_2, expression, cell_type}, ... ] } }
-                urows = []
-                if isinstance(upayload, dict):
-                    inner = upayload.get("data", upayload)
-                    if isinstance(inner, dict):
-                        urows = inner.get("data", [])
-                    elif isinstance(inner, list):
-                        urows = inner
-                elif isinstance(upayload, list):
-                    urows = upayload
-
-                if urows:
-                    umap_data = pd.DataFrame(
-                        {
-                            "UMAP_1": [float(r["umap_1"]) for r in urows],
-                            "UMAP_2": [float(r["umap_2"]) for r in urows],
-                            "cell_type": [str(r["cell_type"]) for r in urows],
-                            "gene_expression": [float(r["expression"]) for r in urows],
-                        }
-                    )
-                    umap_data = umap_data.replace([np.inf, -np.inf], np.nan).dropna(
-                        subset=["UMAP_1", "UMAP_2", "gene_expression"]
-                    )
-                    print(f"  UMAP rows loaded: {len(umap_data):,}", file=sys.stderr)
-                else:
-                    print("  UMAP endpoint returned no rows", file=sys.stderr)
-            else:
-                print(
-                    f"  UMAP API returned {uresp.status_code} — skipping",
-                    file=sys.stderr,
-                )
+            cell_expr = _api_get(cells_url)
+            print(f"  Fetching UMAP coordinates: {coords_url}", file=sys.stderr)
+            coords = _api_get(coords_url)
+            umap_data = pd.DataFrame(
+                {
+                    "UMAP_1": [float(c["umap_1"]) for c in coords.values()],
+                    "UMAP_2": [float(c["umap_2"]) for c in coords.values()],
+                    "cell_type": [str(c["cell_type"]) for c in coords.values()],
+                    "gene_expression": [
+                        float(cell_expr.get(cell_id, 0)) for cell_id in coords
+                    ],
+                }
+            )
+            umap_data = umap_data.replace([np.inf, -np.inf], np.nan).dropna(
+                subset=["UMAP_1", "UMAP_2", "gene_expression"]
+            )
+            print(f"  UMAP rows loaded: {len(umap_data):,}", file=sys.stderr)
         except Exception as e:
-            print(f"  UMAP fetch failed ({e}) — skipping", file=sys.stderr)
+            # No data or any failure: the eFP still renders, and build_html
+            # shows the no-UMAP message in place of the plot.
+            print(f"  UMAP skipped ({type(e).__name__}: {e})", file=sys.stderr)
     else:
         print(
             f"  No UMAP database configured for '{ds_key}' — skipping", file=sys.stderr
@@ -2679,7 +2656,9 @@ def load_all_from_api(ds_key, gene_id):
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-def build_umap_div(umap_df, gene_name, expression_dict=None, std_dict=None):
+def build_umap_div(
+    umap_df, gene_name, expression_dict=None, std_dict=None, conditions=None
+):
     """
     expression_dict / std_dict, when supplied, are the SAME pseudobulk
     dicts color_svg() uses for SVG hover tooltips (see load_all_from_api's
@@ -2689,6 +2668,10 @@ def build_umap_div(umap_df, gene_name, expression_dict=None, std_dict=None):
     "All Cells") shows a mean/std pulled directly from the pseudobulk
     dump rather than recomputed from the UMAP's own (sampled) per-cell
     points, so the two numbers can never disagree.
+
+    conditions, when given, means each cell type has one pseudobulk row per
+    condition, keyed "{condition}_{cell_type}" (NIE); the label then lists
+    μ±σ for every condition instead of a single pair.
     """
     import plotly.graph_objects as go
     import numpy as np
@@ -2705,6 +2688,16 @@ def build_umap_div(umap_df, gene_name, expression_dict=None, std_dict=None):
 
     # ── Pseudobulk mean/std for each dropdown row (never for "All Cells") ──
     def _stats_label(ct):
+        if conditions and expression_dict and std_dict:
+            parts = []
+            for c in conditions:
+                key = f"{c}_{ct}"
+                if key in expression_dict and key in std_dict:
+                    parts.append(
+                        f"{c} {expression_dict[key]:.3f}±{std_dict[key]:.3f}"
+                    )
+            joined = " · ".join(parts)
+            return f"{ct}  ({joined})" if parts else ct
         mean = expression_dict.get(ct) if expression_dict else None
         std = std_dict.get(ct) if std_dict else None
         if mean is None:
@@ -2714,14 +2707,14 @@ def build_umap_div(umap_df, gene_name, expression_dict=None, std_dict=None):
         return f"{ct}  (\u03bc={mean:.4f})"
 
     if expression_dict:
-        n_matched = sum(1 for ct in cell_types if ct in expression_dict)
+        n_matched = sum(1 for ct in cell_types if _stats_label(ct) != ct)
         print(
             f"  UMAP dropdown stats: {n_matched}/{len(cell_types)} cell "
-            f"types matched a pseudobulk data_bot_id",
+            f"types matched pseudobulk rows",
             file=sys.stderr,
         )
         if n_matched < len(cell_types):
-            unmatched = [ct for ct in cell_types if ct not in expression_dict][:5]
+            unmatched = [ct for ct in cell_types if _stats_label(ct) == ct][:5]
             print(f"    unmatched (sample): {unmatched}", file=sys.stderr)
 
     fig = go.Figure()
@@ -3271,7 +3264,13 @@ def build_html(
         relative_svg_string=None,
         cell_types=None,
         violin_div=None,
+        message=None,
 ):
+    # A message page keeps the header and search form, shows the message
+    # where the eFP would be, and has no UMAP or violin sections.
+    if message:
+        svg_string = f'<div class="page-message">{message}</div>'
+    title_suffix = f" - {gene_name}" if gene_name else ""
 
     cellxgene_link = ""
     pub_link = ""
@@ -3383,6 +3382,13 @@ def build_html(
             <div>
             </div>
         """
+    elif not message:
+        umap_section = f"""
+            <div class="section-title">Single-Cell UMAP - {gene_name}</div>
+            <div id="umap-container">
+                No single-cell UMAP data for this gene in this dataset
+            </div>
+        """
 
     violin_section = ""
     if violin_div:
@@ -3456,7 +3462,7 @@ def build_html(
         <head>
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>eFP Viewer - {gene_name}</title>
+            <title>eFP Viewer{title_suffix}</title>
             <style>
                 * {{ box-sizing: border-box; margin: 0; padding: 0; }}
                 body {{
@@ -3649,6 +3655,11 @@ def build_html(
                     background: #f0f0f0;
                 }}
                 #absrel:hover {{ background: #e0e0e0; }}
+                .page-message {{
+                    padding: 24px 8px;
+                    font-size: 15px;
+                    line-height: 1.8;
+                }}
                 #highlight-group select {{
                     padding: 4px 10px;
                     font-size: 13px;
@@ -3776,7 +3787,7 @@ def build_html(
             </header>
 
             <div class="container">
-                <div class="section-title">Tissue eFP - {gene_name}</div>
+                <div class="section-title">Tissue eFP{title_suffix}</div>
         
                 <div id="svg-toolbar">
                     {absrel_btn}
@@ -4087,9 +4098,8 @@ def render_page(
 
     std_dict is passed through to build_umap_div() along with
     expression_dict so the UMAP dropdown's mean/std matches the SVG hover
-    values exactly, whether the data came from load_all_from_api() (the
-    pseudobulk MySQL dump, via BAR API) or load_all() (a direct h5ad read
-    in CGI/CLI mode) — both now compute std the same way.
+    values exactly — both come from load_all_from_api() (the pseudobulk
+    MySQL dump, via BAR API).
     """
     relative_svg_string = None
 
@@ -4124,7 +4134,11 @@ def render_page(
 
     umap_div = (
         build_umap_div(
-            umap_df, gene_name, expression_dict=expression_dict, std_dict=std_dict
+            umap_df,
+            gene_name,
+            expression_dict=expression_dict,
+            std_dict=std_dict,
+            conditions=_NAT_CONDITIONS if ds_key == "arabidopsis_nat" else None,
         )
         if umap_df is not None
         else None
@@ -4147,50 +4161,50 @@ def render_page(
     )
 
 
-def _load_h5ad_dispatch(ds_key, col_key, cfg, gene_list):
-    """Dispatch to load_all() with the right column arguments per dataset."""
-    h5ad_path = cfg["h5ad"]
-    umap_col = cfg["umap_col"]
-
-    if ds_key == "rice" and col_key == "CAxCondition":
-        return load_all(h5ad_path, gene_list, "CellAnnotation", "Condition", umap_col)
-    elif ds_key == "at_root_rs" and col_key == "TypexGenotype":
-        return load_all(h5ad_path, gene_list, "Celltype", "Genotype", umap_col)
-    elif ds_key == "at_seed_martin":
-        if col_key == "level_3_annotation_full_timed":
-            return load_all(
-                h5ad_path, gene_list, "level_3_annotation_full_timed", None, umap_col
-            )
-        else:
-            return load_all(
-                h5ad_path,
-                gene_list,
-                "level_2_annotation_timed",
-                "level_1_annotation_timed",
-                umap_col,
-            )
-    elif ds_key == "at_flower_lee":
-        return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
-    elif ds_key == "at_silique_lee":
-        return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
-    elif ds_key == "at_stem_lee":
-        return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
-    elif ds_key == "at_shoot_zhang":
-        return load_all(h5ad_path, gene_list, "celltype_after", None, umap_col)
-    elif ds_key == "at_seed_0d_lee":
-        return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
-    elif ds_key == "at_rosette_21d_lee":
-        return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
-    elif ds_key == "at_rosette_30d_lee":
-        return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
-    elif ds_key == "at_seedling_3d_lee":
-        return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
-    elif ds_key == "at_seedling_6d_lee":
-        return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
-    elif ds_key == "at_seedling_12d_lee":
-        return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
-    else:
-        return load_all(h5ad_path, gene_list, col_key, None, umap_col)
+# def _load_h5ad_dispatch(ds_key, col_key, cfg, gene_list):
+#     """Dispatch to load_all() with the right column arguments per dataset."""
+#     h5ad_path = cfg["h5ad"]
+#     umap_col = cfg["umap_col"]
+#
+#     if ds_key == "rice" and col_key == "CAxCondition":
+#         return load_all(h5ad_path, gene_list, "CellAnnotation", "Condition", umap_col)
+#     elif ds_key == "at_root_rs" and col_key == "TypexGenotype":
+#         return load_all(h5ad_path, gene_list, "Celltype", "Genotype", umap_col)
+#     elif ds_key == "at_seed_martin":
+#         if col_key == "level_3_annotation_full_timed":
+#             return load_all(
+#                 h5ad_path, gene_list, "level_3_annotation_full_timed", None, umap_col
+#             )
+#         else:
+#             return load_all(
+#                 h5ad_path,
+#                 gene_list,
+#                 "level_2_annotation_timed",
+#                 "level_1_annotation_timed",
+#                 umap_col,
+#             )
+#     elif ds_key == "at_flower_lee":
+#         return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
+#     elif ds_key == "at_silique_lee":
+#         return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
+#     elif ds_key == "at_stem_lee":
+#         return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
+#     elif ds_key == "at_shoot_zhang":
+#         return load_all(h5ad_path, gene_list, "celltype_after", None, umap_col)
+#     elif ds_key == "at_seed_0d_lee":
+#         return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
+#     elif ds_key == "at_rosette_21d_lee":
+#         return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
+#     elif ds_key == "at_rosette_30d_lee":
+#         return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
+#     elif ds_key == "at_seedling_3d_lee":
+#         return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
+#     elif ds_key == "at_seedling_6d_lee":
+#         return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
+#     elif ds_key == "at_seedling_12d_lee":
+#         return load_all(h5ad_path, gene_list, "CellType", None, umap_col)
+#     else:
+#         return load_all(h5ad_path, gene_list, col_key, None, umap_col)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -4202,27 +4216,36 @@ def main():
     is_cgi = "REQUEST_METHOD" in os.environ
 
     if is_cgi:
-        # ── CGI mode (bardev) — unchanged ────────────────────────────────
+        # ── CGI mode (bardev) ────────────────────────────────────────────
         sys.stdout.write("Content-Type: text/html\r\n\r\n")
         sys.stdout.flush()
 
         from urllib.parse import parse_qs
 
-        params = parse_qs(os.environ.get("QUERY_STRING", ""))
+        params = parse_qs(os.environ.get("QUERY_STRING", ""), keep_blank_values=True)
 
         ds_key = params.get("ds", [DEFAULT_DATASET])[0]
         col_key = params.get("col", [DEFAULT_COLUMN])[0]
-        gene_list = params.get("gene", [DEFAULT_GENE])
 
         if ds_key not in DATASETS:
             ds_key = DEFAULT_DATASET
+
+        gene_id = params.get(
+            "gene", [DATASET_DEFAULT_GENES.get(ds_key, DEFAULT_GENE)]
+        )[0]
 
         allowed_cols = DATASET_COLUMNS.get(ds_key, {})
         if col_key not in allowed_cols:
             col_key = next(iter(allowed_cols), DEFAULT_COLUMN)
 
+        gene_id = _check_gene(ds_key, gene_id)
+        if gene_id is None:
+            print(f"  invalid gene ID for {ds_key}", file=sys.stderr)
+            sys.stdout.write(message_page(ds_key, col_key, _gene_hint(ds_key)))
+            sys.stdout.flush()
+            return
+
         cfg = DATASETS[ds_key]
-        h5ad_path = cfg["h5ad"]
         svg_template = cfg["svg"]
         opacity = cfg["opacity"]
 
@@ -4233,21 +4256,12 @@ def main():
             sys.stdout.flush()
 
         try:
-            if not os.path.exists(h5ad_path):
-                html_error(f"H5AD file not found: {h5ad_path}")
-                return
             if not os.path.exists(svg_template):
                 html_error(f"SVG template not found: {svg_template}")
                 return
 
-            if (
-                    ds_key == "at_seed_martin"
-                    and col_key == "level_3_annotation_full_timed"
-            ):
-                svg_template = cfg.get("svg_l3", svg_template)
-
-            expression_dict, gene_name, umap_df, std_dict = _load_h5ad_dispatch(
-                ds_key, col_key, cfg, gene_list
+            expression_dict, gene_name, umap_df, std_dict = load_all_from_api(
+                ds_key, gene_id
             )
             html = render_page(
                 ds_key,
@@ -4264,10 +4278,9 @@ def main():
             sys.stdout.flush()
 
         except Exception as e:
-            import traceback
-
-            print(traceback.format_exc(), file=sys.stderr)
-            html_error(str(e))
+            msg = _failure_message(e)
+            sys.stdout.write(message_page(ds_key, col_key, msg, gene_id))
+            sys.stdout.flush()
 
     else:
         import argparse
@@ -4276,7 +4289,7 @@ def main():
         parser.add_argument(
             "--local",
             action="store_true",
-            help="Start a local web server that fetches from BAR_API on Docker",
+            help="Start a local web server that fetches from BAR_API",
         )
         parser.add_argument(
             "--port",
@@ -4288,7 +4301,7 @@ def main():
             "--api-base",
             type=str,
             default=None,
-            help="Override BAR_API base URL (default: http://localhost:5000)",
+            help=f"Override BAR_API base URL (default: {BAR_API_BASE})",
         )
         # CLI-only args (ignored in --local mode)
         parser.add_argument(
@@ -4317,7 +4330,6 @@ def main():
                 parser.error("gene is required in CLI mode (or use --local)")
 
             cfg = DATASETS[args.ds_key]
-            h5ad_path = cfg["h5ad"]
             svg_template = cfg["svg"]
             opacity = cfg["opacity"]
 
@@ -4328,30 +4340,38 @@ def main():
                 else next(iter(allowed_cols), DEFAULT_COLUMN)
             )
 
-            if (
-                    args.ds_key == "at_seed_martin"
-                    and col_key == "level_3_annotation_full_timed"
-            ):
-                svg_template = cfg.get("svg_l3", svg_template)
+            gene_id = _check_gene(args.ds_key, args.gene[0])
+            if gene_id is None:
+                hint = _gene_hint(args.ds_key)
+                print(hint, file=sys.stderr)
+                with open(args.output, "w", encoding="utf-8") as f:
+                    f.write(message_page(args.ds_key, col_key, hint))
+                sys.exit(1)
 
-            for f in [h5ad_path, svg_template]:
-                if not os.path.exists(f):
-                    print(f"Error: file not found: {f}")
-                    sys.exit(1)
+            if not os.path.exists(svg_template):
+                print(f"Error: file not found: {svg_template}")
+                sys.exit(1)
 
-            expression_dict, gene_name, umap_df, std_dict = _load_h5ad_dispatch(
-                args.ds_key, col_key, cfg, args.gene
-            )
-            html = render_page(
-                args.ds_key,
-                col_key,
-                expression_dict,
-                gene_name,
-                umap_df,
-                svg_template,
-                opacity,
-                std_dict=std_dict,
-            )
+            try:
+                expression_dict, gene_name, umap_df, std_dict = load_all_from_api(
+                    args.ds_key, gene_id
+                )
+                html = render_page(
+                    args.ds_key,
+                    col_key,
+                    expression_dict,
+                    gene_name,
+                    umap_df,
+                    svg_template,
+                    opacity,
+                    std_dict=std_dict,
+                )
+            except Exception as e:
+                msg = _failure_message(e)
+                print(msg, file=sys.stderr)
+                with open(args.output, "w", encoding="utf-8") as f:
+                    f.write(message_page(args.ds_key, col_key, msg, gene_id))
+                sys.exit(1)
 
             with open(args.output, "w", encoding="utf-8") as f:
                 f.write(html)
@@ -4392,17 +4412,20 @@ def _run_local_server(port=8080, api_base=None):
         if col_key not in allowed_cols:
             col_key = next(iter(allowed_cols), DEFAULT_COLUMN)
 
+        gene_id = _check_gene(ds_key, gene_id)
+        if gene_id is None:
+            print(f"  invalid gene ID for {ds_key}", file=sys.stderr)
+            return message_page(ds_key, col_key, _gene_hint(ds_key))
+
         cfg = DATASETS[ds_key]
         opacity = cfg["opacity"]
 
-        svg_template = cfg.get("svg_local", cfg["svg"])
-        if ds_key == "at_seed_martin" and col_key == "level_3_annotation_full_timed":
-            svg_template = cfg.get("svg_l3_local", cfg.get("svg_l3", svg_template))
+        svg_template = cfg["svg"]
 
         if not os.path.exists(svg_template):
             return (
                 f"<pre style='color:red'>SVG not found: {svg_template}\n"
-                f"Put SVGs in: {_SCRIPT_DIR}</pre>"
+                f"Put SVGs in: {os.path.join(_SCRIPT_DIR, 'svg_templates')}</pre>"
             ), 404
 
         try:
@@ -4420,14 +4443,11 @@ def _run_local_server(port=8080, api_base=None):
                 std_dict=std_dict,
             )
         except Exception as e:
-            import traceback
-
-            traceback.print_exc()
-            return f"<pre style='color:red'>Error: {e}</pre>", 500
+            return message_page(ds_key, col_key, _failure_message(e), gene_id)
 
     print(f"\n  eFP Viewer running on http://localhost:{port}/")
     print(f"  BAR API:  {BAR_API_BASE}")
-    print(f"  SVGs:     {_SCRIPT_DIR}")
+    print(f"  SVGs:     {os.path.join(_SCRIPT_DIR, 'svg_templates')}")
     print(f"  Ctrl+C to stop.\n")
     app.run(host="127.0.0.1", port=port, debug=True)
 
