@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/home/dev/sc-eFP_Browser_venv/bin/python3
 """
 eFP Viewer — CGI Script
 ========================
@@ -27,12 +27,12 @@ import re
 warnings.filterwarnings("ignore", category=FutureWarning)
 
 # ──────────────────────────────────────────────────────────────────────────────
-# LOCAL MODE — BAR_API on Docker localhost
+# BAR_API — staging endpoints (api_dev)
 # ──────────────────────────────────────────────────────────────────────────────
 
-BAR_API_BASE = "http://localhost:5000"
+BAR_API_BASE = "https://bar.utoronto.ca/api_dev"
 
-# Resolve SVG templates relative to this script's directory when running locally
+# Resolve SVG templates relative to this script's directory
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # Map dataset key → (expression database name, umap database name | None)
@@ -41,7 +41,10 @@ _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 API_DATABASE_MAP = {
     "arabidopsis_nat": ("arabidopsis_NIE_pseudobulk", "arabidopsis_NIE_umap"),
     "rice": ("rice_OW_pseudobulk", "rice_OW_umap"),
-    "at_root_rs": ("arabidopsis_root_rs_pseudobulk", "arabidopsis_root_shahan_umap"),
+    "at_root_rs": (
+        "arabidopsis_root_shahan_pseudobulk",
+        "arabidopsis_root_shahan_umap",
+    ),
     "at_seed_martin": (
         "arabidopsis_seed_martin_pseudobulk",
         "arabidopsis_seed_martin_umap",
@@ -93,122 +96,99 @@ DATASETS = {
     "arabidopsis_nat": {
         "label": "Arabidopsis Drought (Illouz-Eliaz et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/arabidopsis_nat.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/illouz-eliaz_2025_at.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "illouz-eliaz_2025_at.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "illouz-eliaz_2025_at.svg"),
         "umap_col": "label_majorXcondition",
         "opacity": 1.0,
     },
     "rice": {
         "label": "Rice Drought-Salinity (Robertson et al., 2026)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/RiceOW.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/robertson_2026_rice.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "robertson_2026_rice.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "robertson_2026_rice.svg"),
         "umap_col": "CellAnnotation",
         "opacity": 1.0,
     },
     "at_root_rs": {
         "label": "Arabidopsis Root (Shahan et al., 2022)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_root_shahan.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/shahan_2022_at_root.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "shahan_2022_at_root.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "shahan_2022_at_root.svg"),
         "umap_col": "Celltype",
         "opacity": 1.0,
     },
     "at_seed_martin": {
         "label": "Arabidopsis Seed (Martin et al., 2026)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_seed_martin.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/martin_2026_at_seed.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "martin_2026_at_seed.svg"),
-        "svg_l3": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/martin_2026_at_seed_l3.svg",
-        "svg_l3_local": os.path.join(_SCRIPT_DIR, "martin_2026_at_seed_l3.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "martin_2026_at_seed.svg"),
+        "svg_l3": os.path.join(_SCRIPT_DIR, "svg_templates", "martin_2026_at_seed_l3.svg"),
         "umap_col": "level_2_annotation_timed",
         "opacity": 1.0,
     },
     "at_flower_lee": {
         "label": "Arabidopsis Flower (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_flower_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_flower.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_flower.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_flower.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_silique_lee": {
         "label": "Arabidopsis Silique (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_silique_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_silique.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_silique.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_silique.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_stem_lee": {
         "label": "Arabidopsis Stem (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_stem_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_stem.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_stem.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_stem.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_shoot_zhang": {
         "label": "Arabidopsis Shoot (Zhang et al., 2021)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_shoot_zhang.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/zhang_2021_at_shoot.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "zhang_2021_at_shoot.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "zhang_2021_at_shoot.svg"),
         "umap_col": "celltype_after",
         "opacity": 1.0,
     },
-    # ── NEW — added alongside their pseudobulk/umap dumps. h5ad/svg paths
-    # here follow the same local naming pattern as at_flower_lee /
-    # at_silique_lee / at_stem_lee above (ds_key + ".h5ad",
-    # "at_{tissue}_template_lee.svg") but are UNVERIFIED guesses — I don't
-    # have visibility into the actual local file layout, so confirm these
-    # against whatever files actually exist under _SCRIPT_DIR / the h5ad
-    # dir before relying on CGI/CLI mode for these datasets. --local mode
-    # (load_all_from_api) doesn't need h5ad at all, only svg_local.
     "at_seed_0d_lee": {
         "label": "Arabidopsis Seed — 0 DAP (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_seed_0d_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_seed_0d.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_seed_0d.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_seed_0d.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_rosette_21d_lee": {
         "label": "Arabidopsis Rosette — 21 DAP (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_rosette_21d_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_rosette_21d.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_rosette_21d.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_rosette_21d.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_rosette_30d_lee": {
         "label": "Arabidopsis Rosette — 30 DAP (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_rosette_30d_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_rosette_30d.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_rosette_30d.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_rosette_30d.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_seedling_3d_lee": {
         "label": "Arabidopsis Seedling — 3 DAP (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_seedling_3d_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_seedling_3d.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_seedling_3d.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_seedling_3d.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_seedling_6d_lee": {
         "label": "Arabidopsis Seedling — 6 DAP (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_seedling_6d_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_seedling_6d.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_seedling_6d.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_seedling_6d.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
     "at_seedling_12d_lee": {
         "label": "Arabidopsis Seedling — 12 DAP (Lee et al., 2025)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_seedling_12d_lee.h5ad",
-        "svg": "/mnt/home/sqiao/public_html/cgi-bin/svg_templates/lee_2025_at_seedling_12d.svg",
-        "svg_local": os.path.join(_SCRIPT_DIR, "lee_2025_at_seedling_12d.svg"),
+        "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_seedling_12d.svg"),
         "umap_col": "CellType",
         "opacity": 1.0,
     },
@@ -4276,7 +4256,7 @@ def main():
         parser.add_argument(
             "--local",
             action="store_true",
-            help="Start a local web server that fetches from BAR_API on Docker",
+            help="Start a local web server that fetches from BAR_API",
         )
         parser.add_argument(
             "--port",
@@ -4288,7 +4268,7 @@ def main():
             "--api-base",
             type=str,
             default=None,
-            help="Override BAR_API base URL (default: http://localhost:5000)",
+            help=f"Override BAR_API base URL (default: {BAR_API_BASE})",
         )
         # CLI-only args (ignored in --local mode)
         parser.add_argument(
@@ -4395,14 +4375,14 @@ def _run_local_server(port=8080, api_base=None):
         cfg = DATASETS[ds_key]
         opacity = cfg["opacity"]
 
-        svg_template = cfg.get("svg_local", cfg["svg"])
+        svg_template = cfg["svg"]
         if ds_key == "at_seed_martin" and col_key == "level_3_annotation_full_timed":
-            svg_template = cfg.get("svg_l3_local", cfg.get("svg_l3", svg_template))
+            svg_template = cfg.get("svg_l3", svg_template)
 
         if not os.path.exists(svg_template):
             return (
                 f"<pre style='color:red'>SVG not found: {svg_template}\n"
-                f"Put SVGs in: {_SCRIPT_DIR}</pre>"
+                f"Put SVGs in: {os.path.join(_SCRIPT_DIR, 'svg_templates')}</pre>"
             ), 404
 
         try:
