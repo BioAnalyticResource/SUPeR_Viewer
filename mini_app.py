@@ -3530,6 +3530,13 @@ def build_html(
                     gap: 16px;
                     flex-wrap: wrap;
                 }}
+                /* Tissue + Dataset and Gene ID + Search each stay on one
+                   line; when the row is too narrow it wraps between them. */
+                .ctrl-pair {{
+                    display: flex;
+                    align-items: center;
+                    gap: 16px;
+                }}
                 .ctrl-group {{
                     display: flex;
                     align-items: center;
@@ -3760,37 +3767,41 @@ def build_html(
 
                 <form class="header-controls" method="GET">
         
-                    <div class="ctrl-group">
-                        <label for="tissue-select">Tissue:</label>
-                        <select id="tissue-select" onchange="updateDatasetDropdown();">{tissue_options}</select>
-                    </div>
+                    <div class="ctrl-pair">
+                        <div class="ctrl-group">
+                            <label for="tissue-select">Tissue:</label>
+                            <select id="tissue-select" onchange="updateDatasetDropdown();">{tissue_options}</select>
+                        </div>
 
-                    <div class="ctrl-group">
-                        <label for="ds-select">Dataset:</label>
-                        <select id="ds-select" name="ds" onchange="updateColumnDropdown(this.value); updateDefaultGene(this.value);">{ds_options}</select>
+                        <div class="ctrl-group">
+                            <label for="ds-select">Dataset:</label>
+                            <select id="ds-select" name="ds" onchange="updateColumnDropdown(this.value); updateDefaultGene(this.value);">{ds_options}</select>
+                        </div>
                     </div>
         
                     <input type="hidden" id="col-select" name="col" value="{active_col}">
 
-                    <div class="ctrl-group">
-                        <label for="gene-input">Gene ID:</label>
-                        <div class="gene-input-wrapper">
-                            <input
-                                type="text"
-                                id="gene-input"
-                                name="gene"
-                                value="{gene_name.split('/')[0]}"
-                                placeholder="e.g. AT3G05727"
-                                spellcheck="false"
-                                autocomplete="off"
-                                autocorrect="off"
-                                autocapitalize="characters"
-                            >
-                            <div id="gene-suggestions"></div>
+                    <div class="ctrl-pair">
+                        <div class="ctrl-group">
+                            <label for="gene-input">Gene ID:</label>
+                            <div class="gene-input-wrapper">
+                                <input
+                                    type="text"
+                                    id="gene-input"
+                                    name="gene"
+                                    value="{gene_name.split('/')[0]}"
+                                    placeholder="e.g. AT3G05727"
+                                    spellcheck="false"
+                                    autocomplete="off"
+                                    autocorrect="off"
+                                    autocapitalize="characters"
+                                >
+                                <div id="gene-suggestions"></div>
+                            </div>
                         </div>
+
+                        <button type="submit" class="search-btn">&#x1F50D; Search</button>
                     </div>
-        
-                    <button type="submit" class="search-btn">&#x1F50D; Search</button>
                 </form>
             </header>
 
