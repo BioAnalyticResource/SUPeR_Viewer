@@ -215,6 +215,7 @@ AUTHORS_TO_TISSUES = {
         "Arabidopsis Seed",
         "Arabidopsis Flower",
         "Arabidopsis Stem",
+        "Arabidopsis Rosette",
     ],
     "Tian-Qi Zhang": ["Arabidopsis Shoot"],
     "Sean Robertson": ["Rice Leaf"],
@@ -3415,6 +3416,24 @@ def build_html(
             f'            <option value="{key}"{sel}>{meta["label"]}</option>\n'
         )
 
+    # Tissue and Author start on the active dataset's pair, so the three
+    # selects agree when the page loads.
+    tissue_options = ""
+    for tissue in TISSUES_TO_AUTHORS:
+        in_tissue = active_ds_key in DATASET_TISSUES_AUTHORS.get(tissue, {})
+        sel = " selected" if in_tissue else ""
+        tissue_options += (
+            f'            <option value="{tissue}"{sel}>{tissue}</option>\n'
+        )
+
+    author_options = ""
+    for author in AUTHORS_TO_TISSUES:
+        by_author = active_ds_key in DATASET_TISSUES_AUTHORS.get(author, {})
+        sel = " selected" if by_author else ""
+        author_options += (
+            f'            <option value="{author}"{sel}>{author}</option>\n'
+        )
+
     js_col_map = json.dumps(DATASET_COLUMNS)
     js_default_genes = json.dumps(DATASET_DEFAULT_GENES)
     js_marker_genes = json.dumps(DATASET_MARKER_GENES)
@@ -3728,35 +3747,17 @@ def build_html(
         
                     <div class="ctrl-group">
                         <label for="tissue-select">Tissue:</label>
-                        <select id="tissue-select" onchange="updateAuthorDropdown(this.value);">
-                            <option value="Arabidopsis Leaf">Arabidopsis Leaf</option>
-                            <option value="Arabidopsis Seed">Arabidopsis Seed</option>
-                            <option value="Arabidopsis Seedling">Arabidopsis Seedling</option>
-                            <option value="Arabidopsis Root">Arabidopsis Root</option>
-                            <option value="Arabidopsis Silique">Arabidopsis Silique</option>
-                            <option value="Arabidopsis Flower">Arabidopsis Flower</option>
-                            <option value="Arabidopsis Stem">Arabidopsis Stem</option>
-                            <option value="Arabidopsis Rosette">Arabidopsis Rosette</option>
-                            <option value="Arabidopsis Shoot">Arabidopsis Shoot</option>
-                            <option value="Rice Leaf">Rice Leaf</option>
-                        </select>
+                        <select id="tissue-select" onchange="updateAuthorDropdown(this.value);">{tissue_options}</select>
                     </div>
         
                     <div class="ctrl-group">
                         <label for="author-select">Author:</label>
-                        <select id="author-select" onchange="updateTissueDropdown(this.value);">
-                            <option value="Natanella Illouz-Eliaz">Natanella Illouz-Eliaz</option>
-                            <option value="Travis A. Lee">Travis A. Lee</option>
-                            <option value="Tian-Qi Zhang">Tian-Qi Zhang</option>
-                            <option value="Sean Robertson">Sean Robertson</option>
-                            <option value="Rachel Shahan">Rachel Shahan</option>
-                            <option value="Caroline A. Martin">Caroline A. Martin</option>
-                        </select>
+                        <select id="author-select" onchange="updateTissueDropdown(this.value);">{author_options}</select>
                     </div>
         
                     <div class="ctrl-group">
                         <label for="ds-select">Dataset:</label>
-                        <select id="ds-select" name="ds" onchange="updateColumnDropdown(this.value); updateDefaultGene(this.value);">{ds_options}</select>
+                        <select id="ds-select" name="ds" onchange="updateColumnDropdown(this.value); updateDefaultGene(this.value); syncTissueAuthor(this.value);">{ds_options}</select>
                     </div>
         
                     <div class="ctrl-group">
@@ -4011,6 +4012,24 @@ def build_html(
                     const firstKey = keys[0];
                     updateColumnDropdown(firstKey);
                     updateDefaultGene(firstKey);
+                }}
+
+                // A direct Dataset change sets Tissue and Author to that
+                // dataset's pair (full lists, as on page load), leaving the
+                // Dataset list and the chosen dataset as they are.
+                function syncTissueAuthor(dsKey) {{
+                    [['tissue-select', Object.keys(TISSUES_TO_AUTHORS)],
+                     ['author-select', Object.keys(AUTHORS_TO_TISSUES)]].forEach(function([id, keys]) {{
+                        const sel = document.getElementById(id);
+                        sel.innerHTML = '';
+                        keys.forEach(function(key) {{
+                            const opt = document.createElement('option');
+                            opt.value = key;
+                            opt.textContent = key;
+                            if ((DATASET_TISSUES_AUTHORS[key] || {{}})[dsKey]) opt.selected = true;
+                            sel.appendChild(opt);
+                        }});
+                    }});
                 }}
         
                 function toggleView(curr) {{
