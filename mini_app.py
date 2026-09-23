@@ -414,10 +414,18 @@ def _gene_hint(ds_key):
     return f"Gene ID must look like {example}"
 
 
-def message_page(msg):
-    """One-line page for validation and data-service messages. msg is always
-    one of this script's own strings, never user input."""
-    return f"<html><body><p>{msg}</p></body></html>"
+def message_page(ds_key, col_key, msg, gene_id=""):
+    """The normal page, header and search form included, with a message where
+    the eFP would be. msg is always one of this script's own strings, and
+    gene_id is only ever a validated ID, never raw user input."""
+    body = f"<p>{msg}</p>"
+    if msg != _UNAVAILABLE_MESSAGE:
+        default = DATASET_DEFAULT_GENES.get(ds_key, DEFAULT_GENE)
+        body += (
+            "<p>Try another gene, or view this dataset's default gene, "
+            f'<a href="?ds={ds_key}&amp;gene={default}">{default}</a>.</p>'
+        )
+    return build_html("", None, gene_id, ds_key, col_key, message=body)
 
 _SEED_SKIP_IDS = {
     "3DAP unlabeled",
@@ -3235,7 +3243,13 @@ def build_html(
         relative_svg_string=None,
         cell_types=None,
         violin_div=None,
+        message=None,
 ):
+    # A message page keeps the header and search form, shows the message
+    # where the eFP would be, and has no UMAP or violin sections.
+    if message:
+        svg_string = f'<div class="page-message">{message}</div>'
+    title_suffix = f" - {gene_name}" if gene_name else ""
 
     cellxgene_link = ""
     pub_link = ""
@@ -3347,7 +3361,7 @@ def build_html(
             <div>
             </div>
         """
-    else:
+    elif not message:
         umap_section = f"""
             <div class="section-title">Single-Cell UMAP - {gene_name}</div>
             <div id="umap-container">
@@ -3427,7 +3441,7 @@ def build_html(
         <head>
             <meta charset="UTF-8">
             <meta name="viewport" content="width=device-width, initial-scale=1.0">
-            <title>eFP Viewer - {gene_name}</title>
+            <title>eFP Viewer{title_suffix}</title>
             <style>
                 * {{ box-sizing: border-box; margin: 0; padding: 0; }}
                 body {{
@@ -3620,6 +3634,11 @@ def build_html(
                     background: #f0f0f0;
                 }}
                 #absrel:hover {{ background: #e0e0e0; }}
+                .page-message {{
+                    padding: 24px 8px;
+                    font-size: 15px;
+                    line-height: 1.8;
+                }}
                 #highlight-group select {{
                     padding: 4px 10px;
                     font-size: 13px;
@@ -3747,7 +3766,7 @@ def build_html(
             </header>
 
             <div class="container">
-                <div class="section-title">Tissue eFP - {gene_name}</div>
+                <div class="section-title">Tissue eFP{title_suffix}</div>
         
                 <div id="svg-toolbar">
                     {absrel_btn}
@@ -4197,7 +4216,7 @@ def main():
         gene_id = _check_gene(ds_key, gene_id)
         if gene_id is None:
             print(f"  invalid gene ID for {ds_key}", file=sys.stderr)
-            sys.stdout.write(message_page(_gene_hint(ds_key)))
+            sys.stdout.write(message_page(ds_key, col_key, _gene_hint(ds_key)))
             sys.stdout.flush()
             return
 
@@ -4234,7 +4253,8 @@ def main():
             sys.stdout.flush()
 
         except Exception as e:
-            sys.stdout.write(message_page(_failure_message(e)))
+            msg = _failure_message(e)
+            sys.stdout.write(message_page(ds_key, col_key, msg, gene_id))
             sys.stdout.flush()
 
     else:
@@ -4284,13 +4304,6 @@ def main():
             if not args.gene:
                 parser.error("gene is required in CLI mode (or use --local)")
 
-            gene_id = _check_gene(args.ds_key, args.gene[0])
-            if gene_id is None:
-                print(_gene_hint(args.ds_key), file=sys.stderr)
-                with open(args.output, "w", encoding="utf-8") as f:
-                    f.write(message_page(_gene_hint(args.ds_key)))
-                sys.exit(1)
-
             cfg = DATASETS[args.ds_key]
             svg_template = cfg["svg"]
             opacity = cfg["opacity"]
@@ -4301,6 +4314,14 @@ def main():
                 if args.col in allowed_cols
                 else next(iter(allowed_cols), DEFAULT_COLUMN)
             )
+
+            gene_id = _check_gene(args.ds_key, args.gene[0])
+            if gene_id is None:
+                hint = _gene_hint(args.ds_key)
+                print(hint, file=sys.stderr)
+                with open(args.output, "w", encoding="utf-8") as f:
+                    f.write(message_page(args.ds_key, col_key, hint))
+                sys.exit(1)
 
             if not os.path.exists(svg_template):
                 print(f"Error: file not found: {svg_template}")
@@ -4324,7 +4345,7 @@ def main():
                 msg = _failure_message(e)
                 print(msg, file=sys.stderr)
                 with open(args.output, "w", encoding="utf-8") as f:
-                    f.write(message_page(msg))
+                    f.write(message_page(args.ds_key, col_key, msg, gene_id))
                 sys.exit(1)
 
             with open(args.output, "w", encoding="utf-8") as f:
@@ -4369,7 +4390,7 @@ def _run_local_server(port=8080, api_base=None):
         gene_id = _check_gene(ds_key, gene_id)
         if gene_id is None:
             print(f"  invalid gene ID for {ds_key}", file=sys.stderr)
-            return message_page(_gene_hint(ds_key))
+            return message_page(ds_key, col_key, _gene_hint(ds_key))
 
         cfg = DATASETS[ds_key]
         opacity = cfg["opacity"]
@@ -4397,7 +4418,7 @@ def _run_local_server(port=8080, api_base=None):
                 std_dict=std_dict,
             )
         except Exception as e:
-            return message_page(_failure_message(e))
+            return message_page(ds_key, col_key, _failure_message(e), gene_id)
 
     print(f"\n  eFP Viewer running on http://localhost:{port}/")
     print(f"  BAR API:  {BAR_API_BASE}")
