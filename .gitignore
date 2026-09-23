@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local renders from the CLI / CGI checks
+out*.html
+cgi_out.txt
+scratch/
+
+# Data that must never land in this repo
+*.h5ad
+.env
+
+# Editor / OS / Claude Code personal settings
+.vscode/
+.DS_Store
+.claude/settings.local.json
