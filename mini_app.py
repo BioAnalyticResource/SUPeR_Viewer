@@ -194,7 +194,7 @@ DATASETS = {
 }
 
 # Tissue -> its datasets, in the order the Tissue dropdown lists them.
-DATASET_TISSUES_AUTHORS = {
+DATASET_TISSUES = {
     "Arabidopsis Leaf": {
         "arabidopsis_nat": "Arabidopsis Drought (Illouz-Eliaz et al., 2025)"
     },
@@ -3437,10 +3437,10 @@ def build_html(
     # Tissue starts on the active dataset's tissue and Dataset lists that
     # tissue's datasets, so the two agree; "All tissues" lists every dataset.
     active_tissue = next(
-        (t for t, dss in DATASET_TISSUES_AUTHORS.items() if active_ds_key in dss), ""
+        (t for t, dss in DATASET_TISSUES.items() if active_ds_key in dss), ""
     )
     tissue_options = '            <option value="">All tissues</option>\n'
-    for tissue in DATASET_TISSUES_AUTHORS:
+    for tissue in DATASET_TISSUES:
         sel = " selected" if tissue == active_tissue else ""
         tissue_options += (
             f'            <option value="{tissue}"{sel}>{tissue}</option>\n'
@@ -3448,7 +3448,7 @@ def build_html(
 
     ds_options = ""
     for key, meta in DATASETS.items():
-        if active_tissue and key not in DATASET_TISSUES_AUTHORS[active_tissue]:
+        if active_tissue and key not in DATASET_TISSUES[active_tissue]:
             continue
         sel = " selected" if key == active_ds_key else ""
         ds_options += (
@@ -3458,7 +3458,7 @@ def build_html(
     js_col_map = json.dumps(DATASET_COLUMNS)
     js_default_genes = json.dumps(DATASET_DEFAULT_GENES)
     js_marker_genes = json.dumps(DATASET_MARKER_GENES)
-    js_dataset_tissues_authors = json.dumps(DATASET_TISSUES_AUTHORS)
+    js_dataset_tissues_authors = json.dumps(DATASET_TISSUES)
     js_dataset_labels = json.dumps({k: v["label"] for k, v in DATASETS.items()})
 
     svg_absolute_js = json.dumps(svg_string)
@@ -3775,11 +3775,11 @@ def build_html(
 
                         <div class="ctrl-group">
                             <label for="ds-select">Dataset:</label>
-                            <select id="ds-select" name="ds" onchange="updateColumnDropdown(this.value); updateDefaultGene(this.value);">{ds_options}</select>
+                            <select id="ds-select" name="ds" onchange="updateColumn(this.value); updateDefaultGene(this.value);">{ds_options}</select>
                         </div>
                     </div>
         
-                    <input type="hidden" id="col-select" name="col" value="{active_col}">
+                    <input type="hidden" id="col-input" name="col" value="{active_col}">
 
                     <div class="ctrl-pair">
                         <div class="ctrl-group">
@@ -3841,7 +3841,7 @@ def build_html(
                 const DATASET_COLUMNS = {js_col_map};
                 const DATASET_DEFAULT_GENES = {js_default_genes};
                 const DATASET_MARKER_GENES = {js_marker_genes};
-                const DATASET_TISSUES_AUTHORS = {js_dataset_tissues_authors};
+                const DATASET_TISSUES = {js_dataset_tissues_authors};
                 const DATASET_LABELS = {js_dataset_labels};
                 const SVG_ABSOLUTE = {svg_absolute_js};
                 const SVG_RELATIVE = {svg_relative_js};
@@ -3950,8 +3950,8 @@ def build_html(
         
                 // The column is a hidden field: keep it if the dataset has
                 // it, otherwise use the dataset's first column.
-                function updateColumnDropdown(dsKey) {{
-                    const input = document.getElementById('col-select');
+                function updateColumn(dsKey) {{
+                    const input = document.getElementById('col-input');
                     const cols = Object.keys(DATASET_COLUMNS[dsKey] || {{}});
                     if (!cols.includes(input.value)) input.value = cols[0] || '';
                 }}
@@ -3973,7 +3973,7 @@ def build_html(
                 // and default gene the same way a Dataset change does.
                 function updateDatasetDropdown() {{
                     const sel = document.getElementById('ds-select');
-                    const tissueMap = DATASET_TISSUES_AUTHORS[document.getElementById('tissue-select').value];
+                    const tissueMap = DATASET_TISSUES[document.getElementById('tissue-select').value];
                     const keys = Object.keys(DATASET_LABELS).filter(k => !tissueMap || k in tissueMap);
 
                     sel.innerHTML = '';
@@ -3985,7 +3985,7 @@ def build_html(
                     }});
 
                     const firstKey = keys[0];
-                    updateColumnDropdown(firstKey);
+                    updateColumn(firstKey);
                     updateDefaultGene(firstKey);
                 }}
         
