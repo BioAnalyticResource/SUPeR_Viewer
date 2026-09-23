@@ -1,0 +1,356 @@
+{
+ "data": {
+  "data": [
+   {
+    "name": "D0_Mesophyll",
+    "value": "0.124249",
+    "value_std": "0.43649"
+   },
+   {
+    "name": "D0_Sieve element_responsive",
+    "value": "0.156351",
+    "value_std": "0.473699"
+   },
+   {
+    "name": "D0_Guard",
+    "value": "0.103169",
+    "value_std": "0.389943"
+   },
+   {
+    "name": "D0_Defense state",
+    "value": "0.640412",
+    "value_std": "1.00451"
+   },
+   {
+    "name": "D0_Epidermal",
+    "value": "0.215436",
+    "value_std": "0.599693"
+   },
+   {
+    "name": "D0_Phloem Parenchyma",
+    "value": "0.171441",
+    "value_std": "0.495072"
+   },
+   {
+    "name": "D0_Metabolic stress state",
+    "value": "0.106556",
+    "value_std": "0.395943"
+   },
+   {
+    "name": "D0_Phloem companion",
+    "value": "0.208942",
+    "value_std": "0.5576"
+   },
+   {
+    "name": "D0_Trichome",
+    "value": "0.239062",
+    "value_std": "0.535984"
+   },
+   {
+    "name": "D0_Dividing",
+    "value": "0.111003",
+    "value_std": "0.403139"
+   },
+   {
+    "name": "D0_Stress responsive",
+    "value": "0.261009",
+    "value_std": "0.587572"
+   },
+   {
+    "name": "D0_Sugar metabolic state",
+    "value": "0.116891",
+    "value_std": "0.457536"
+   },
+   {
+    "name": "D0_Immune active",
+    "value": "1.2068",
+    "value_std": "1.15408"
+   },
+   {
+    "name": "D0_Hydathode",
+    "value": "0.16283",
+    "value_std": "0.510159"
+   },
+   {
+    "name": "D0_Vascular",
+    "value": "0.151388",
+    "value_std": "0.469676"
+   },
+   {
+    "name": "D0_Myrosin",
+    "value": "0.0817169",
+    "value_std": "0.328373"
+   },
+   {
+    "name": "W0_Vascular",
+    "value": "0.0933997",
+    "value_std": "0.329477"
+   },
+   {
+    "name": "W0_Mesophyll",
+    "value": "0.0743433",
+    "value_std": "0.310718"
+   },
+   {
+    "name": "W0_Phloem Parenchyma",
+    "value": "0.128488",
+    "value_std": "0.377843"
+   },
+   {
+    "name": "W0_Dividing",
+    "value": "0.0894812",
+    "value_std": "0.329631"
+   },
+   {
+    "name": "W0_Epidermal",
+    "value": "0.10826",
+    "value_std": "0.389838"
+   },
+   {
+    "name": "W0_Immune active",
+    "value": "0.935956",
+    "value_std": "0.98044"
+   },
+   {
+    "name": "W0_Sieve element_responsive",
+    "value": "0.129302",
+    "value_std": "0.40944"
+   },
+   {
+    "name": "W0_Defense state",
+    "value": "0.55222",
+    "value_std": "0.914058"
+   },
+   {
+    "name": "W0_Guard",
+    "value": "0.0676143",
+    "value_std": "0.285694"
+   },
+   {
+    "name": "W0_Phloem companion",
+    "value": "0.135561",
+    "value_std": "0.412408"
+   },
+   {
+    "name": "W0_Stress responsive",
+    "value": "0.177514",
+    "value_std": "0.430116"
+   },
+   {
+    "name": "W0_Myrosin",
+    "value": "0.033037",
+    "value_std": "0.196391"
+   },
+   {
+    "name": "W0_Sugar metabolic state",
+    "value": "0.0606213",
+    "value_std": "0.256612"
+   },
+   {
+    "name": "W0_Metabolic stress state",
+    "value": "0.119937",
+    "value_std": "0.37077"
+   },
+   {
+    "name": "W0_Trichome",
+    "value": "0.134552",
+    "value_std": "0.379243"
+   },
+   {
+    "name": "W0_Hydathode",
+    "value": "0.288844",
+    "value_std": "0.690964"
+   },
+   {
+    "name": "W15_Dividing",
+    "value": "0.328123",
+    "value_std": "0.694336"
+   },
+   {
+    "name": "W15_Mesophyll",
+    "value": "0.328374",
+    "value_std": "0.666456"
+   },
+   {
+    "name": "W15_Phloem Parenchyma",
+    "value": "0.500637",
+    "value_std": "0.766385"
+   },
+   {
+    "name": "W15_Immune active",
+    "value": "1.47607",
+    "value_std": "1.08404"
+   },
+   {
+    "name": "W15_Epidermal",
+    "value": "0.596476",
+    "value_std": "0.926346"
+   },
+   {
+    "name": "W15_Hydathode",
+    "value": "0.981981",
+    "value_std": "1.25878"
+   },
+   {
+    "name": "W15_Stress responsive",
+    "value": "0.455954",
+    "value_std": "0.748685"
+   },
+   {
+    "name": "W15_Guard",
+    "value": "0.293468",
+    "value_std": "0.670188"
+   },
+   {
+    "name": "W15_Defense state",
+    "value": "0.699992",
+    "value_std": "1.04398"
+   },
+   {
+    "name": "W15_Myrosin",
+    "value": "0.357948",
+    "value_std": "0.667236"
+   },
+   {
+    "name": "W15_Phloem companion",
+    "value": "0.381257",
+    "value_std": "0.740615"
+   },
+   {
+    "name": "W15_Vascular",
+    "value": "0.465053",
+    "value_std": "0.806534"
+   },
+   {
+    "name": "W15_Trichome",
+    "value": "0.270973",
+    "value_std": "0.578084"
+   },
+   {
+    "name": "W15_Sieve element_responsive",
+    "value": "0.360363",
+    "value_std": "0.723514"
+   },
+   {
+    "name": "W15_Sugar metabolic state",
+    "value": "0.268995",
+    "value_std": "0.631273"
+   },
+   {
+    "name": "W15_Metabolic stress state",
+    "value": "0.336082",
+    "value_std": "0.736416"
+   },
+   {
+    "name": "R15_Sieve element_responsive",
+    "value": "1.91415",
+    "value_std": "1.06299"
+   },
+   {
+    "name": "R15_Immune active",
+    "value": "2.72606",
+    "value_std": "0.675144"
+   },
+   {
+    "name": "R15_Mesophyll",
+    "value": "1.92809",
+    "value_std": "1.03266"
+   },
+   {
+    "name": "R15_Guard",
+    "value": "1.73484",
+    "value_std": "1.06802"
+   },
+   {
+    "name": "R15_Defense state",
+    "value": "1.91451",
+    "value_std": "1.09163"
+   },
+   {
+    "name": "R15_Stress responsive",
+    "value": "2.60959",
+    "value_std": "1.01302"
+   },
+   {
+    "name": "R15_Phloem Parenchyma",
+    "value": "2.25804",
+    "value_std": "0.968049"
+   },
+   {
+    "name": "R15_Epidermal",
+    "value": "2.34061",
+    "value_std": "0.965221"
+   },
+   {
+    "name": "R15_Vascular",
+    "value": "2.42098",
+    "value_std": "0.884387"
+   },
+   {
+    "name": "R15_Dividing",
+    "value": "2.00372",
+    "value_std": "1.03413"
+   },
+   {
+    "name": "R15_Phloem companion",
+    "value": "2.43036",
+    "value_std": "0.970626"
+   },
+   {
+    "name": "R15_Metabolic stress state",
+    "value": "1.32551",
+    "value_std": "1.07596"
+   },
+   {
+    "name": "R15_Trichome",
+    "value": "1.95346",
+    "value_std": "1.02433"
+   },
+   {
+    "name": "R15_Myrosin",
+    "value": "2.17711",
+    "value_std": "0.919181"
+   },
+   {
+    "name": "R15_Hydathode",
+    "value": "1.24829",
+    "value_std": "1.06156"
+   },
+   {
+    "name": "R15_Sugar metabolic state",
+    "value": "1.89527",
+    "value_std": "1.23181"
+   },
+   {
+    "name": "Mean_CTRL",
+    "value": "0.53335",
+    "value_std": "0.972611"
+   },
+   {
+    "name": "W0_Phloem average",
+    "value": "0.132025",
+    "value_std": "0.279663"
+   },
+   {
+    "name": "D0_Phloem average",
+    "value": "0.190192",
+    "value_std": "0.372832"
+   },
+   {
+    "name": "R15_Phloem average",
+    "value": "2.3442",
+    "value_std": "0.685426"
+   },
+   {
+    "name": "W15_Phloem average",
+    "value": "0.440947",
+    "value_std": "0.532883"
+   }
+  ],
+  "database": "arabidopsis_NIE_pseudobulk",
+  "gene_id": "AT3G55980",
+  "probset_id": "AT3G55980",
+  "record_count": 69
+ },
+ "wasSuccessful": true
+}

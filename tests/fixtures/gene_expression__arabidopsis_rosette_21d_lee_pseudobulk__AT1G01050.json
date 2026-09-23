@@ -1,0 +1,41 @@
+{
+ "data": {
+  "data": [
+   {
+    "name": "Epidermal",
+    "value": "0.0843632",
+    "value_std": "0.246861"
+   },
+   {
+    "name": "Guard",
+    "value": "0.0531342",
+    "value_std": "0.198535"
+   },
+   {
+    "name": "Mean_CTRL",
+    "value": "0.0479758",
+    "value_std": "0.185093"
+   },
+   {
+    "name": "Meristematic",
+    "value": "0.0356524",
+    "value_std": "0.157834"
+   },
+   {
+    "name": "Stele",
+    "value": "0.0420421",
+    "value_std": "0.171883"
+   },
+   {
+    "name": "Unannotated",
+    "value": "0.0386266",
+    "value_std": "0.162874"
+   }
+  ],
+  "database": "arabidopsis_rosette_21d_lee_pseudobulk",
+  "gene_id": "AT1G01050",
+  "probset_id": "AT1G01050",
+  "record_count": 6
+ },
+ "wasSuccessful": true
+}

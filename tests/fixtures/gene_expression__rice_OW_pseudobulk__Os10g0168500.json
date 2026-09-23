@@ -1,0 +1,366 @@
+{
+ "data": {
+  "data": [
+   {
+    "name": "Mild.Drought_Mesophyll.Precursor",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Mesophyll",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Meristem",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Phloem.SE",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Procambium",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Mestome.Sheath",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Large.Parenchyma",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Epidermis",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Epidermal.Precursor",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Xylem.Parenchyma",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Bundle.Sheath",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Xylem",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Phloem.CC",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Drought_Fibre",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mild.Salinity_Epidermis",
+    "value": "0.027548",
+    "value_std": "0.226021"
+   },
+   {
+    "name": "Mild.Salinity_Large.Parenchyma",
+    "value": "0.0602487",
+    "value_std": "0.332407"
+   },
+   {
+    "name": "Mild.Salinity_Mesophyll",
+    "value": "0.0631152",
+    "value_std": "0.337702"
+   },
+   {
+    "name": "Mild.Salinity_Mesophyll.Precursor",
+    "value": "0.0439936",
+    "value_std": "0.296621"
+   },
+   {
+    "name": "Mild.Salinity_Epidermal.Precursor",
+    "value": "0.0239831",
+    "value_std": "0.21124"
+   },
+   {
+    "name": "Mild.Salinity_Fibre",
+    "value": "0.0238222",
+    "value_std": "0.195915"
+   },
+   {
+    "name": "Mild.Salinity_Meristem",
+    "value": "0.0217828",
+    "value_std": "0.207986"
+   },
+   {
+    "name": "Mild.Salinity_Procambium",
+    "value": "0.0450881",
+    "value_std": "0.285407"
+   },
+   {
+    "name": "Mild.Salinity_Xylem.Parenchyma",
+    "value": "0.0516225",
+    "value_std": "0.338476"
+   },
+   {
+    "name": "Mild.Salinity_Bundle.Sheath",
+    "value": "0.0188256",
+    "value_std": "0.185666"
+   },
+   {
+    "name": "Mild.Salinity_Phloem.CC",
+    "value": "0.00756087",
+    "value_std": "0.114666"
+   },
+   {
+    "name": "Mild.Salinity_Phloem.SE",
+    "value": "0.0287233",
+    "value_std": "0.210263"
+   },
+   {
+    "name": "Mild.Salinity_Xylem",
+    "value": "0.0491297",
+    "value_std": "0.288619"
+   },
+   {
+    "name": "Mild.Salinity_Mestome.Sheath",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Meristem",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Mesophyll",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Epidermal.Precursor",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Mesophyll.Precursor",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Large.Parenchyma",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Fibre",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Procambium",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Epidermis",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Bundle.Sheath",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Phloem.SE",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Xylem",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Phloem.CC",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Xylem.Parenchyma",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Drought_Mestome.Sheath",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Mesophyll.Precursor",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Procambium",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Large.Parenchyma",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Epidermis",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Mesophyll",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Meristem",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Epidermal.Precursor",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Xylem",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Bundle.Sheath",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Phloem.SE",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Phloem.CC",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Fibre",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Mestome.Sheath",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Moderate.Salinity_Xylem.Parenchyma",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Epidermal.Precursor",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Procambium",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Mesophyll.Precursor",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Large.Parenchyma",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Epidermis",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Fibre",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Mesophyll",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Meristem",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Phloem.SE",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Phloem.CC",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Bundle.Sheath",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Xylem",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Xylem.Parenchyma",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Well.Watered_Mestome.Sheath",
+    "value": "0.0",
+    "value_std": "0.0"
+   },
+   {
+    "name": "Mean_CTRL",
+    "value": "0.00621224",
+    "value_std": "0.108795"
+   }
+  ],
+  "database": "rice_OW_pseudobulk",
+  "gene_id": "Os10g0168500",
+  "probset_id": "OS10G0168500",
+  "record_count": 71
+ },
+ "wasSuccessful": true
+}
