@@ -537,6 +537,12 @@ _ROOT_SUFFIX_LABELS = {
     "xylem": "Xylem (combined)",
 }
 
+# Root shapes coloured with the average of several cell types link to every
+# one of their UMAP labels (pipe-separated), like natanella's combined Phloem.
+_ROOT_COMBINED_LABELS = {
+    "Xylem (combined)": ("Protoxylem", "Metaxylem"),
+}
+
 # Aliases for the "well-watered" / control condition across rice obs
 # spellings. The SVG panel header text is always literally "Well Watered"
 # (group id "Well.Watered"), but the underlying obs `Condition` value can be
@@ -598,12 +604,14 @@ def root_umap_label(svg_id):
     """
     The {genotype}_{cell type} pseudobulk row, which is also the UMAP label,
     that a Shahan-root SVG id belongs to (e.g. 'shr2_top_endodermis' ->
-    'shr2_Root endodermis').
+    'shr2_Root endodermis'). Combined shapes get one label per cell type,
+    pipe-separated ('shr2_top_xylem' -> 'shr2_Protoxylem|shr2_Metaxylem').
     """
     genotype = next(
         (pre for pre in _ROOT_GENOTYPE_PREFIXES if svg_id.startswith(pre)), ""
     )
-    return genotype + root_celltype_label(svg_id)
+    label = root_celltype_label(svg_id)
+    return "|".join(genotype + ct for ct in _ROOT_COMBINED_LABELS.get(label, (label,)))
 
 
 def seed_celltype_label(svg_id):
