@@ -3461,14 +3461,6 @@ def build_html(
     js_dataset_tissues_authors = json.dumps(DATASET_TISSUES_AUTHORS)
     js_dataset_labels = json.dumps({k: v["label"] for k, v in DATASETS.items()})
 
-    active_ds_cols = DATASET_COLUMNS.get(active_ds_key, {active_col: active_col})
-    col_options = ""
-    for key, label in active_ds_cols.items():
-        sel = " selected" if key == active_col else ""
-        col_options += f'            <option value="{key}"{sel}>{label}</option>\n'
-
-    active_col_json = json.dumps(active_col)
-
     svg_absolute_js = json.dumps(svg_string)
     svg_relative_js = json.dumps(relative_svg_string or "")
 
@@ -3778,11 +3770,8 @@ def build_html(
                         <select id="ds-select" name="ds" onchange="updateColumnDropdown(this.value); updateDefaultGene(this.value);">{ds_options}</select>
                     </div>
         
-                    <div class="ctrl-group">
-                        <label for="col-select">Column:</label>
-                        <select id="col-select" name="col">{col_options}</select>
-                    </div>
-        
+                    <input type="hidden" id="col-select" name="col" value="{active_col}">
+
                     <div class="ctrl-group">
                         <label for="gene-input">Gene ID:</label>
                         <div class="gene-input-wrapper">
@@ -3843,7 +3832,6 @@ def build_html(
                 const DATASET_MARKER_GENES = {js_marker_genes};
                 const DATASET_TISSUES_AUTHORS = {js_dataset_tissues_authors};
                 const DATASET_LABELS = {js_dataset_labels};
-                const ACTIVE_COL = {active_col_json};
                 const SVG_ABSOLUTE = {svg_absolute_js};
                 const SVG_RELATIVE = {svg_relative_js};
                 let currentHighlight = "";
@@ -3949,18 +3937,12 @@ def build_html(
                     }});
                 }})();
         
+                // The column is a hidden field: keep it if the dataset has
+                // it, otherwise use the dataset's first column.
                 function updateColumnDropdown(dsKey) {{
-                    const sel = document.getElementById('col-select');
-                    const cols = DATASET_COLUMNS[dsKey] || {{}};
-                    const prev = sel.value;
-                    sel.innerHTML = '';
-                    Object.entries(cols).forEach(function([value, label]) {{
-                        const opt = document.createElement('option');
-                        opt.value = value;
-                        opt.textContent = label;
-                        if (value === prev || value === ACTIVE_COL) opt.selected = true;
-                        sel.appendChild(opt);
-                    }});
+                    const input = document.getElementById('col-select');
+                    const cols = Object.keys(DATASET_COLUMNS[dsKey] || {{}});
+                    if (!cols.includes(input.value)) input.value = cols[0] || '';
                 }}
         
                 // Pre-fills the Gene ID box with a sensible default gene for whichever
