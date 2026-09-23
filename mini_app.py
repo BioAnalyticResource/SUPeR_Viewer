@@ -2469,6 +2469,53 @@ def color_svg(
 # API-based loader — replaces load_all() in every mode
 # ──────────────────────────────────────────────────────────────────────────────
 
+# The one error string both endpoints share for a valid gene that has no
+# data in this database. Any other failure means the service is unavailable,
+# or (after gene validation) a wrong database name or a contract change.
+_NO_DATA_ERROR = "There are no data found for the given gene"
+_NO_DATA_MESSAGE = "No expression data for this gene in this dataset"
+_UNAVAILABLE_MESSAGE = "The data service is unavailable; try again shortly."
+
+
+class NoDataError(Exception):
+    """The API has no data for this gene in this database."""
+
+
+class ServiceError(Exception):
+    """The API was unreachable, or failed with anything but no-data."""
+
+
+def _api_get(url):
+    """GET a BAR_API endpoint and return its "data". Failures are told apart
+    by the error string, never the status code."""
+    import requests
+
+    try:
+        resp = requests.get(url, timeout=(3, 15))
+        body = resp.json()
+    except (requests.RequestException, ValueError) as e:
+        raise ServiceError(f"{url}: {e}")
+    if body.get("wasSuccessful"):
+        return body["data"]
+    if body.get("error") == _NO_DATA_ERROR:
+        raise NoDataError(url)
+    raise ServiceError(f"{url}: HTTP {resp.status_code}: {body.get('error')}")
+
+
+def _failure_message(e):
+    """Log a failed page load to stderr and return the one-line message to
+    show for it. Call from inside the except block."""
+    if isinstance(e, NoDataError):
+        print(f"  No data: {e}", file=sys.stderr)
+        return _NO_DATA_MESSAGE
+    if isinstance(e, ServiceError):
+        print(f"  Data service error: {e}", file=sys.stderr)
+    else:
+        import traceback
+
+        traceback.print_exc()
+    return _UNAVAILABLE_MESSAGE
+
 
 def load_all_from_api(ds_key, gene_id):
     """
@@ -2497,7 +2544,6 @@ def load_all_from_api(ds_key, gene_id):
     are guaranteed to agree; there is no separate computation from the
     per-cell UMAP sample.
     """
-    import requests
     import pandas as pd
     import numpy as np
 
@@ -2519,21 +2565,7 @@ def load_all_from_api(ds_key, gene_id):
 
     expr_url = f"{BAR_API_BASE}/gene_expression/expression/{expr_db}/{gene_id}"
     print(f"  Fetching expression: {expr_url}", file=sys.stderr)
-    resp = requests.get(expr_url, timeout=(3, 15))
-
-    if resp.status_code != 200:
-        body = (
-            resp.json()
-            if resp.headers.get("content-type", "").startswith("application/json")
-            else {}
-        )
-        err_msg = body.get("error", resp.text[:200])
-        raise ValueError(
-            f"Expression API returned {resp.status_code} for {gene_id} "
-            f"in {expr_db}: {err_msg}"
-        )
-
-    data = resp.json()["data"]
+    data = _api_get(expr_url)
     gene_name = data["gene_id"]
     rows = data["data"]
 
@@ -2579,39 +2611,27 @@ def load_all_from_api(ds_key, gene_id):
         print(f"  Fetching UMAP expression: {cells_url}", file=sys.stderr)
 
         try:
-            uresp = requests.get(cells_url, timeout=(3, 15))
-            if uresp.status_code == 200:
-                cell_expr = uresp.json()["data"]
-                print(f"  Fetching UMAP coordinates: {coords_url}", file=sys.stderr)
-                cresp = requests.get(coords_url, timeout=(3, 15))
-                if cresp.status_code == 200:
-                    coords = cresp.json()["data"]
-                    umap_data = pd.DataFrame(
-                        {
-                            "UMAP_1": [float(c["umap_1"]) for c in coords.values()],
-                            "UMAP_2": [float(c["umap_2"]) for c in coords.values()],
-                            "cell_type": [str(c["cell_type"]) for c in coords.values()],
-                            "gene_expression": [
-                                float(cell_expr.get(cell_id, 0)) for cell_id in coords
-                            ],
-                        }
-                    )
-                    umap_data = umap_data.replace([np.inf, -np.inf], np.nan).dropna(
-                        subset=["UMAP_1", "UMAP_2", "gene_expression"]
-                    )
-                    print(f"  UMAP rows loaded: {len(umap_data):,}", file=sys.stderr)
-                else:
-                    print(
-                        f"  UMAP coordinates API returned {cresp.status_code} — skipping",
-                        file=sys.stderr,
-                    )
-            else:
-                print(
-                    f"  UMAP API returned {uresp.status_code} — skipping",
-                    file=sys.stderr,
-                )
+            cell_expr = _api_get(cells_url)
+            print(f"  Fetching UMAP coordinates: {coords_url}", file=sys.stderr)
+            coords = _api_get(coords_url)
+            umap_data = pd.DataFrame(
+                {
+                    "UMAP_1": [float(c["umap_1"]) for c in coords.values()],
+                    "UMAP_2": [float(c["umap_2"]) for c in coords.values()],
+                    "cell_type": [str(c["cell_type"]) for c in coords.values()],
+                    "gene_expression": [
+                        float(cell_expr.get(cell_id, 0)) for cell_id in coords
+                    ],
+                }
+            )
+            umap_data = umap_data.replace([np.inf, -np.inf], np.nan).dropna(
+                subset=["UMAP_1", "UMAP_2", "gene_expression"]
+            )
+            print(f"  UMAP rows loaded: {len(umap_data):,}", file=sys.stderr)
         except Exception as e:
-            print(f"  UMAP fetch failed ({e}) — skipping", file=sys.stderr)
+            # No data or any failure: the eFP still renders, and build_html
+            # shows the no-UMAP message in place of the plot.
+            print(f"  UMAP skipped ({type(e).__name__}: {e})", file=sys.stderr)
     else:
         print(
             f"  No UMAP database configured for '{ds_key}' — skipping", file=sys.stderr
@@ -3327,6 +3347,13 @@ def build_html(
                     h5ad dataset, please go here <a href="{cellxgene_link}">CELLxGENE data portal</a>.
                 </div>
             <div>
+            </div>
+        """
+    else:
+        umap_section = f"""
+            <div class="section-title">Single-Cell UMAP - {gene_name}</div>
+            <div id="umap-container">
+                No single-cell UMAP data for this gene in this dataset
             </div>
         """
 
@@ -4215,10 +4242,8 @@ def main():
             sys.stdout.flush()
 
         except Exception as e:
-            import traceback
-
-            print(traceback.format_exc(), file=sys.stderr)
-            html_error(str(e))
+            sys.stdout.write(message_page(_failure_message(e)))
+            sys.stdout.flush()
 
     else:
         import argparse
@@ -4295,19 +4320,26 @@ def main():
                 print(f"Error: file not found: {svg_template}")
                 sys.exit(1)
 
-            expression_dict, gene_name, umap_df, std_dict = load_all_from_api(
-                args.ds_key, gene_id
-            )
-            html = render_page(
-                args.ds_key,
-                col_key,
-                expression_dict,
-                gene_name,
-                umap_df,
-                svg_template,
-                opacity,
-                std_dict=std_dict,
-            )
+            try:
+                expression_dict, gene_name, umap_df, std_dict = load_all_from_api(
+                    args.ds_key, gene_id
+                )
+                html = render_page(
+                    args.ds_key,
+                    col_key,
+                    expression_dict,
+                    gene_name,
+                    umap_df,
+                    svg_template,
+                    opacity,
+                    std_dict=std_dict,
+                )
+            except Exception as e:
+                msg = _failure_message(e)
+                print(msg, file=sys.stderr)
+                with open(args.output, "w", encoding="utf-8") as f:
+                    f.write(message_page(msg))
+                sys.exit(1)
 
             with open(args.output, "w", encoding="utf-8") as f:
                 f.write(html)
@@ -4381,10 +4413,7 @@ def _run_local_server(port=8080, api_base=None):
                 std_dict=std_dict,
             )
         except Exception as e:
-            import traceback
-
-            traceback.print_exc()
-            return f"<pre style='color:red'>Error: {e}</pre>", 500
+            return message_page(_failure_message(e))
 
     print(f"\n  eFP Viewer running on http://localhost:{port}/")
     print(f"  BAR API:  {BAR_API_BASE}")
