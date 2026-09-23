@@ -396,6 +396,31 @@ DEFAULT_DATASET = "arabidopsis_nat"
 DEFAULT_GENE = "AT3G55980"
 DEFAULT_COLUMN = "label_majorXcondition"
 
+# Gene ID patterns, checked before any API call. re.ASCII keeps \d and the
+# case-insensitive letters to plain ASCII.
+_AGI_RE = re.compile(r"^AT[1-5CM]G\d{5}$", re.IGNORECASE | re.ASCII)
+_RICE_RE = re.compile(r"^Os\d{2}g\d{7}$", re.IGNORECASE | re.ASCII)
+
+
+def _check_gene(ds_key, gene):
+    """Return the gene ID to query for ds_key (AGIs upper-cased), or None
+    if it doesn't fit the dataset's pattern."""
+    gene = gene.strip()
+    if ds_key == "rice":
+        return gene if _RICE_RE.fullmatch(gene) else None
+    return gene.upper() if _AGI_RE.fullmatch(gene) else None
+
+
+def _gene_hint(ds_key):
+    example = "Os10g0168500" if ds_key == "rice" else "AT1G01010"
+    return f"Gene ID must look like {example}"
+
+
+def message_page(msg):
+    """One-line page for validation and data-service messages. msg is always
+    one of this script's own strings, never user input."""
+    return f"<html><body><p>{msg}</p></body></html>"
+
 _SEED_SKIP_IDS = {
     "3DAP unlabeled",
     "5DAP unlabeled",
@@ -4128,7 +4153,7 @@ def main():
 
         from urllib.parse import parse_qs
 
-        params = parse_qs(os.environ.get("QUERY_STRING", ""))
+        params = parse_qs(os.environ.get("QUERY_STRING", ""), keep_blank_values=True)
 
         ds_key = params.get("ds", [DEFAULT_DATASET])[0]
         col_key = params.get("col", [DEFAULT_COLUMN])[0]
@@ -4143,6 +4168,13 @@ def main():
         allowed_cols = DATASET_COLUMNS.get(ds_key, {})
         if col_key not in allowed_cols:
             col_key = next(iter(allowed_cols), DEFAULT_COLUMN)
+
+        gene_id = _check_gene(ds_key, gene_id)
+        if gene_id is None:
+            print(f"  invalid gene ID for {ds_key}", file=sys.stderr)
+            sys.stdout.write(message_page(_gene_hint(ds_key)))
+            sys.stdout.flush()
+            return
 
         cfg = DATASETS[ds_key]
         svg_template = cfg["svg"]
@@ -4235,6 +4267,13 @@ def main():
             if not args.gene:
                 parser.error("gene is required in CLI mode (or use --local)")
 
+            gene_id = _check_gene(args.ds_key, args.gene[0])
+            if gene_id is None:
+                print(_gene_hint(args.ds_key), file=sys.stderr)
+                with open(args.output, "w", encoding="utf-8") as f:
+                    f.write(message_page(_gene_hint(args.ds_key)))
+                sys.exit(1)
+
             cfg = DATASETS[args.ds_key]
             svg_template = cfg["svg"]
             opacity = cfg["opacity"]
@@ -4257,7 +4296,7 @@ def main():
                 sys.exit(1)
 
             expression_dict, gene_name, umap_df, std_dict = load_all_from_api(
-                args.ds_key, args.gene[0]
+                args.ds_key, gene_id
             )
             html = render_page(
                 args.ds_key,
@@ -4308,6 +4347,11 @@ def _run_local_server(port=8080, api_base=None):
         allowed_cols = DATASET_COLUMNS.get(ds_key, {})
         if col_key not in allowed_cols:
             col_key = next(iter(allowed_cols), DEFAULT_COLUMN)
+
+        gene_id = _check_gene(ds_key, gene_id)
+        if gene_id is None:
+            print(f"  invalid gene ID for {ds_key}", file=sys.stderr)
+            return message_page(_gene_hint(ds_key))
 
         cfg = DATASETS[ds_key]
         opacity = cfg["opacity"]
