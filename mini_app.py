@@ -2454,12 +2454,10 @@ def load_all_from_api(ds_key, gene_id):
 
     Expression endpoint:
         GET /gene_expression/expression/{expr_db}/{gene_id}
-        Returns rows with data_bot_id (cell-type key), data_signal (mean),
-        and — when present — a standard-deviation field (data_signal_std,
-        std, stdev, or std_dev; BAR API implementations vary). std_dict is
-        keyed identically to expression_dict, one entry per data_bot_id
-        that had a recognizable std field; cell types with no std field in
-        the API response simply have no entry (checked with .get(), not KeyError).
+        Returns {"gene_id", "probset_id", "database", "record_count",
+        "data": [{"name", "value", "value_std"}]}, with value and value_std
+        as strings. std_dict is keyed identically to expression_dict, and
+        gene_id is used as the display name.
 
     UMAP endpoint:
         GET /gene_expression/umap/{umap_db}/{gene_id}
@@ -2484,7 +2482,6 @@ def load_all_from_api(ds_key, gene_id):
     # ── Expression (pseudobulk) ──────────────────────────────────────────
     expression_dict = {}
     std_dict = {}
-    gene_name = gene_id  # fallback display name
 
     if expr_db is None:
         raise ValueError(
@@ -2508,29 +2505,9 @@ def load_all_from_api(ds_key, gene_id):
             f"in {expr_db}: {err_msg}"
         )
 
-    payload = resp.json()
-
-    # Handle BAR API response formats:
-    #   Legacy: { "wasSuccessful": true, "data": { "data": [ {"name","value"}, ... ] } }
-    #   Current: { "wasSuccessful": true, "data": { "expression": [ {"name","value"}, ... ],
-    #                                                "mean_expression": {"name":"Mean_CTRL","value":...} } }
-    mean_row = None
-    if isinstance(payload, dict):
-        inner = payload.get("data", payload)
-        if isinstance(inner, dict):
-            if "expression" in inner:
-                rows = inner.get("expression", [])
-                mean_row = inner.get("mean_expression")
-            else:
-                rows = inner.get("data", [])
-        elif isinstance(inner, list):
-            rows = inner
-        else:
-            rows = []
-    elif isinstance(payload, list):
-        rows = payload
-    else:
-        rows = []
+    data = resp.json()["data"]
+    gene_name = data["gene_id"]
+    rows = data["data"]
 
     if not rows:
         raise ValueError(
@@ -2538,38 +2515,9 @@ def load_all_from_api(ds_key, gene_id):
             f"Is the gene ID correct and the SQL dump loaded?"
         )
 
-    # Field name for std varies across BAR API deployments — try the known
-    # candidates in order and use whichever is present on the row.
-    _STD_FIELD_CANDIDATES = ("data_signal_std", "std", "stdev", "std_dev")
-
-    def _extract_std(row):
-        for field in _STD_FIELD_CANDIDATES:
-            if row.get(field) is not None:
-                try:
-                    return float(row[field])
-                except (TypeError, ValueError):
-                    return None
-        return None
-
     for row in rows:
-        if isinstance(row, dict):
-            # BAR API uses "name" / "value" (value as string)
-            bot_id = row.get("name") or row.get("data_bot_id", "")
-            signal = row.get("value") or row.get("data_signal", 0.0)
-            if bot_id:
-                expression_dict[str(bot_id)] = float(signal)
-                std_val = _extract_std(row)
-                if std_val is not None:
-                    std_dict[str(bot_id)] = std_val
-
-    if isinstance(mean_row, dict):
-        bot_id = mean_row.get("name") or mean_row.get("data_bot_id", "Mean_CTRL")
-        signal = mean_row.get("value") or mean_row.get("data_signal")
-        if signal is not None:
-            expression_dict[str(bot_id)] = float(signal)
-            std_val = _extract_std(mean_row)
-            if std_val is not None:
-                std_dict[str(bot_id)] = std_val
+        expression_dict[row["name"]] = float(row["value"])
+        std_dict[row["name"]] = float(row["value_std"])
 
     if ds_key == "at_seed_martin":
         _aggregate_seed_3dap_groups(expression_dict)
@@ -2590,17 +2538,6 @@ def load_all_from_api(ds_key, gene_id):
         f"  Expression: {len(expression_dict)} cell-type groups from API",
         file=sys.stderr,
     )
-    if std_dict:
-        print(
-            f"  Std: {len(std_dict)} cell-type groups had a std field", file=sys.stderr
-        )
-    else:
-        print(
-            "  Std: no std field found on any row — check "
-            f"_STD_FIELD_CANDIDATES {_STD_FIELD_CANDIDATES} against the "
-            "actual BAR API response for this endpoint",
-            file=sys.stderr,
-        )
 
     # ── UMAP ─────────────────────────────────────────────────────────────
     umap_data = None
