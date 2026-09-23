@@ -193,36 +193,11 @@ DATASETS = {
     },
 }
 
-TISSUES_TO_AUTHORS = {
-    "Arabidopsis Leaf": ["Natanella Illouz-Eliaz"],
-    "Arabidopsis Seed": ["Caroline A. Martin", "Travis A. Lee"],
-    "Arabidopsis Seedling": ["Travis A. Lee"],
-    "Arabidopsis Root": ["Rachel Shahan"],
-    "Arabidopsis Silique": ["Travis A. Lee"],
-    "Arabidopsis Flower": ["Travis A. Lee"],
-    "Arabidopsis Stem": ["Travis A. Lee"],
-    "Arabidopsis Rosette": ["Travis A. Lee"],
-    "Arabidopsis Shoot": ["Tian-Qi Zhang"],
-    "Rice Leaf": ["Sean Robertson"],
-}
-
-AUTHORS_TO_TISSUES = {
-    "Natanella Illouz-Eliaz": ["Arabidopsis Leaf"],
-    "Caroline A. Martin": ["Arabidopsis Seed"],
-    "Travis A. Lee": [
-        "Arabidopsis Silique",
-        "Arabidopsis Seedling",
-        "Arabidopsis Seed",
-        "Arabidopsis Flower",
-        "Arabidopsis Stem",
-        "Arabidopsis Rosette",
-    ],
-    "Tian-Qi Zhang": ["Arabidopsis Shoot"],
-    "Sean Robertson": ["Rice Leaf"],
-    "Rachel Shahan": ["Arabidopsis Root"],
-}
-
+# Tissue -> its datasets, in the order the Tissue dropdown lists them.
 DATASET_TISSUES_AUTHORS = {
+    "Arabidopsis Leaf": {
+        "arabidopsis_nat": "Arabidopsis Drought (Illouz-Eliaz et al., 2025)"
+    },
     "Arabidopsis Seed": {
         "at_seed_martin": "Arabidopsis Seed (Martin et al., 2026)",
         "at_seed_0d_lee": "Arabidopsis Seed — 0 DAP (Lee et al., 2025)",
@@ -232,41 +207,20 @@ DATASET_TISSUES_AUTHORS = {
         "at_seedling_6d_lee": "Arabidopsis Seedling — 6 DAP (Lee et al., 2025)",
         "at_seedling_12d_lee": "Arabidopsis Seedling — 12 DAP (Lee et al., 2025)",
     },
-    "Arabidopsis Leaf": {
-        "arabidopsis_nat": "Arabidopsis Drought (Illouz-Eliaz et al., 2025)"
+    "Arabidopsis Root": {"at_root_rs": "Arabidopsis Root (Shahan et al., 2022)"},
+    "Arabidopsis Silique": {
+        "at_silique_lee": "Arabidopsis Silique (Lee et al., 2025)",
+    },
+    "Arabidopsis Flower": {"at_flower_lee": "Arabidopsis Flower (Lee et al., 2025)"},
+    "Arabidopsis Stem": {
+        "at_stem_lee": "Arabidopsis Stem (Lee et al., 2025)",
     },
     "Arabidopsis Rosette": {
         "at_rosette_21d_lee": "Arabidopsis Rosette — 21 DAP (Lee et al., 2025)",
         "at_rosette_30d_lee": "Arabidopsis Rosette — 30 DAP (Lee et al., 2025)",
     },
-    "Arabidopsis Root": {"at_root_rs": "Arabidopsis Root (Shahan et al., 2022)"},
-    "Arabidopsis Flower": {"at_flower_lee": "Arabidopsis Flower (Lee et al., 2025)"},
-    "Arabidopsis Stem": {
-        "at_stem_lee": "Arabidopsis Stem (Lee et al., 2025)",
-    },
     "Arabidopsis Shoot": {"at_shoot_zhang": "Arabidopsis Shoot (Zhang et al., 2021)"},
-    "Arabidopsis Silique": {
-        "at_silique_lee": "Arabidopsis Silique (Lee et al., 2025)",
-    },
     "Rice Leaf": {"rice": "Rice Drought-Salinity (Robertson et al., 2026)"},
-    "Travis A. Lee": {
-        "at_flower_lee": "Arabidopsis Flower (Lee et al., 2025)",
-        "at_silique_lee": "Arabidopsis Silique (Lee et al., 2025)",
-        "at_stem_lee": "Arabidopsis Stem (Lee et al., 2025)",
-        "at_seed_0d_lee": "Arabidopsis Seed — 0 DAP (Lee et al., 2025)",
-        "at_rosette_21d_lee": "Arabidopsis Rosette — 21 DAP (Lee et al., 2025)",
-        "at_rosette_30d_lee": "Arabidopsis Rosette — 30 DAP (Lee et al., 2025)",
-        "at_seedling_3d_lee": "Arabidopsis Seedling — 3 DAP (Lee et al., 2025)",
-        "at_seedling_6d_lee": "Arabidopsis Seedling — 6 DAP (Lee et al., 2025)",
-        "at_seedling_12d_lee": "Arabidopsis Seedling — 12 DAP (Lee et al., 2025)",
-    },
-    "Natanella Illouz-Eliaz": {
-        "arabidopsis_nat": "Arabidopsis Drought (Illouz-Eliaz et al., 2025)"
-    },
-    "Tian-Qi Zhang": {"at_shoot_zhang": "Arabidopsis Shoot (Zhang et al., 2021)"},
-    "Sean Robertson": {"rice": "Rice Drought-Salinity (Robertson et al., 2026)"},
-    "Rachel Shahan": {"at_root_rs": "Arabidopsis Root (Shahan et al., 2022)"},
-    "Caroline A. Martin": {"at_seed_martin": "Arabidopsis Seed (Martin et al., 2026)"},
 }
 
 # Column registry — per-dataset map of obs column key → display label.
@@ -3480,37 +3434,32 @@ def build_html(
             </div>
         """
 
-    ds_options = ""
-    for key, meta in DATASETS.items():
-        sel = " selected" if key == active_ds_key else ""
-        ds_options += (
-            f'            <option value="{key}"{sel}>{meta["label"]}</option>\n'
-        )
-
-    # Tissue and Author start on the active dataset's pair, so the three
-    # selects agree when the page loads.
-    tissue_options = ""
-    for tissue in TISSUES_TO_AUTHORS:
-        in_tissue = active_ds_key in DATASET_TISSUES_AUTHORS.get(tissue, {})
-        sel = " selected" if in_tissue else ""
+    # Tissue starts on the active dataset's tissue and Dataset lists that
+    # tissue's datasets, so the two agree; "All tissues" lists every dataset.
+    active_tissue = next(
+        (t for t, dss in DATASET_TISSUES_AUTHORS.items() if active_ds_key in dss), ""
+    )
+    tissue_options = '            <option value="">All tissues</option>\n'
+    for tissue in DATASET_TISSUES_AUTHORS:
+        sel = " selected" if tissue == active_tissue else ""
         tissue_options += (
             f'            <option value="{tissue}"{sel}>{tissue}</option>\n'
         )
 
-    author_options = ""
-    for author in AUTHORS_TO_TISSUES:
-        by_author = active_ds_key in DATASET_TISSUES_AUTHORS.get(author, {})
-        sel = " selected" if by_author else ""
-        author_options += (
-            f'            <option value="{author}"{sel}>{author}</option>\n'
+    ds_options = ""
+    for key, meta in DATASETS.items():
+        if active_tissue and key not in DATASET_TISSUES_AUTHORS[active_tissue]:
+            continue
+        sel = " selected" if key == active_ds_key else ""
+        ds_options += (
+            f'            <option value="{key}"{sel}>{meta["label"]}</option>\n'
         )
 
     js_col_map = json.dumps(DATASET_COLUMNS)
     js_default_genes = json.dumps(DATASET_DEFAULT_GENES)
     js_marker_genes = json.dumps(DATASET_MARKER_GENES)
     js_dataset_tissues_authors = json.dumps(DATASET_TISSUES_AUTHORS)
-    js_tissues_to_authors = json.dumps(TISSUES_TO_AUTHORS)
-    js_authors_to_tissues = json.dumps(AUTHORS_TO_TISSUES)
+    js_dataset_labels = json.dumps({k: v["label"] for k, v in DATASETS.items()})
 
     active_ds_cols = DATASET_COLUMNS.get(active_ds_key, {active_col: active_col})
     col_options = ""
@@ -3821,17 +3770,12 @@ def build_html(
         
                     <div class="ctrl-group">
                         <label for="tissue-select">Tissue:</label>
-                        <select id="tissue-select" onchange="updateAuthorDropdown(this.value);">{tissue_options}</select>
+                        <select id="tissue-select" onchange="updateDatasetDropdown();">{tissue_options}</select>
                     </div>
-        
-                    <div class="ctrl-group">
-                        <label for="author-select">Author:</label>
-                        <select id="author-select" onchange="updateTissueDropdown(this.value);">{author_options}</select>
-                    </div>
-        
+
                     <div class="ctrl-group">
                         <label for="ds-select">Dataset:</label>
-                        <select id="ds-select" name="ds" onchange="updateColumnDropdown(this.value); updateDefaultGene(this.value); syncTissueAuthor(this.value);">{ds_options}</select>
+                        <select id="ds-select" name="ds" onchange="updateColumnDropdown(this.value); updateDefaultGene(this.value);">{ds_options}</select>
                     </div>
         
                     <div class="ctrl-group">
@@ -3898,8 +3842,7 @@ def build_html(
                 const DATASET_DEFAULT_GENES = {js_default_genes};
                 const DATASET_MARKER_GENES = {js_marker_genes};
                 const DATASET_TISSUES_AUTHORS = {js_dataset_tissues_authors};
-                const TISSUES_TO_AUTHORS = {js_tissues_to_authors}
-                const AUTHORS_TO_TISSUES = {js_authors_to_tissues}
+                const DATASET_LABELS = {js_dataset_labels};
                 const ACTIVE_COL = {active_col_json};
                 const SVG_ABSOLUTE = {svg_absolute_js};
                 const SVG_RELATIVE = {svg_relative_js};
@@ -4020,38 +3963,6 @@ def build_html(
                     }});
                 }}
         
-                function updateTissueDropdown(authorKey) {{
-                    const sel = document.getElementById('tissue-select');
-                    const datasets = AUTHORS_TO_TISSUES[authorKey] || [];
-                    const prev = sel.value;
-                    sel.innerHTML = '';
-                    datasets.forEach(function(tissue) {{
-                        const opt = document.createElement('option');
-                        opt.value = tissue;        
-                        opt.textContent = tissue;
-                        if (tissue === prev) opt.selected = true;
-                        sel.appendChild(opt);
-                    }});
-        
-                    updateDatasetDropdown();
-                }}
-        
-                function updateAuthorDropdown(tissueKey) {{
-                    const sel = document.getElementById('author-select');
-                    const datasets = TISSUES_TO_AUTHORS[tissueKey] || [];
-                    const prev = sel.value;
-                    sel.innerHTML = '';
-                    datasets.forEach(function(author) {{
-                        const opt = document.createElement('option');
-                        opt.value = author;        
-                        opt.textContent = author;
-                        if (author === prev) opt.selected = true;
-                        sel.appendChild(opt);
-                    }});
-        
-                    updateDatasetDropdown();
-                }}
-        
                 // Pre-fills the Gene ID box with a sensible default gene for whichever
                 // dataset was just selected. Only fires on user-initiated dataset
                 // changes (onchange), so it never overwrites the gene on initial load.
@@ -4064,46 +3975,25 @@ def build_html(
                     }}
                 }}
         
+                // Tissue filters the Dataset list ("All tissues" lists every
+                // dataset) and selects its first dataset, updating the column
+                // and default gene the same way a Dataset change does.
                 function updateDatasetDropdown() {{
                     const sel = document.getElementById('ds-select');
-                    const tissue = document.getElementById('tissue-select').value;
-                    const author = document.getElementById('author-select').value;
-                    
-                    const tissueMap = DATASET_TISSUES_AUTHORS[tissue] || {{}};
-                    const authorMap = DATASET_TISSUES_AUTHORS[author] || {{}};
-                    const tissueKeys = new Set(Object.keys(tissueMap));
-                    let keys = Object.keys(authorMap).filter(k => tissueKeys.has(k));
-                    if (!keys.length) keys = Object.keys(tissueMap); // fallback
-                    
+                    const tissueMap = DATASET_TISSUES_AUTHORS[document.getElementById('tissue-select').value];
+                    const keys = Object.keys(DATASET_LABELS).filter(k => !tissueMap || k in tissueMap);
+
                     sel.innerHTML = '';
                     keys.forEach(function(key) {{
                         const opt = document.createElement('option');
                         opt.value = key;
-                        opt.textContent = tissueMap[key] || authorMap[key];
+                        opt.textContent = DATASET_LABELS[key];
                         sel.appendChild(opt);
                     }});
-                    
+
                     const firstKey = keys[0];
                     updateColumnDropdown(firstKey);
                     updateDefaultGene(firstKey);
-                }}
-
-                // A direct Dataset change sets Tissue and Author to that
-                // dataset's pair (full lists, as on page load), leaving the
-                // Dataset list and the chosen dataset as they are.
-                function syncTissueAuthor(dsKey) {{
-                    [['tissue-select', Object.keys(TISSUES_TO_AUTHORS)],
-                     ['author-select', Object.keys(AUTHORS_TO_TISSUES)]].forEach(function([id, keys]) {{
-                        const sel = document.getElementById(id);
-                        sel.innerHTML = '';
-                        keys.forEach(function(key) {{
-                            const opt = document.createElement('option');
-                            opt.value = key;
-                            opt.textContent = key;
-                            if ((DATASET_TISSUES_AUTHORS[key] || {{}})[dsKey]) opt.selected = true;
-                            sel.appendChild(opt);
-                        }});
-                    }});
                 }}
         
                 function toggleView(curr) {{
