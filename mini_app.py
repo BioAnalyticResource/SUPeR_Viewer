@@ -515,6 +515,11 @@ _VASCULAR_CIRCLE_ID = {
     "W15": "W15_vascular_circle",
 }
 
+# NIE's pseudobulk has one row per condition ("D0_Mesophyll", ...) while its
+# UMAP labels are the cell type alone. The UMAP dropdown lists the conditions
+# in this order, the eFP panels' left-to-right order.
+_NAT_CONDITIONS = ("D0", "R15", "W0", "W15")
+
 _ROOT_GENOTYPE_PREFIXES = ("shr2_", "scr4_", "col0_")
 _ROOT_POSITION_PREFIXES = ("top_", "side_", "tip_")
 _ROOT_SUFFIX_LABELS = {
@@ -2651,7 +2656,9 @@ def load_all_from_api(ds_key, gene_id):
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-def build_umap_div(umap_df, gene_name, expression_dict=None, std_dict=None):
+def build_umap_div(
+    umap_df, gene_name, expression_dict=None, std_dict=None, conditions=None
+):
     """
     expression_dict / std_dict, when supplied, are the SAME pseudobulk
     dicts color_svg() uses for SVG hover tooltips (see load_all_from_api's
@@ -2661,6 +2668,10 @@ def build_umap_div(umap_df, gene_name, expression_dict=None, std_dict=None):
     "All Cells") shows a mean/std pulled directly from the pseudobulk
     dump rather than recomputed from the UMAP's own (sampled) per-cell
     points, so the two numbers can never disagree.
+
+    conditions, when given, means each cell type has one pseudobulk row per
+    condition, keyed "{condition}_{cell_type}" (NIE); the label then lists
+    μ±σ for every condition instead of a single pair.
     """
     import plotly.graph_objects as go
     import numpy as np
@@ -2677,6 +2688,16 @@ def build_umap_div(umap_df, gene_name, expression_dict=None, std_dict=None):
 
     # ── Pseudobulk mean/std for each dropdown row (never for "All Cells") ──
     def _stats_label(ct):
+        if conditions and expression_dict and std_dict:
+            parts = []
+            for c in conditions:
+                key = f"{c}_{ct}"
+                if key in expression_dict and key in std_dict:
+                    parts.append(
+                        f"{c} {expression_dict[key]:.3f}±{std_dict[key]:.3f}"
+                    )
+            joined = " · ".join(parts)
+            return f"{ct}  ({joined})" if parts else ct
         mean = expression_dict.get(ct) if expression_dict else None
         std = std_dict.get(ct) if std_dict else None
         if mean is None:
@@ -2686,14 +2707,14 @@ def build_umap_div(umap_df, gene_name, expression_dict=None, std_dict=None):
         return f"{ct}  (\u03bc={mean:.4f})"
 
     if expression_dict:
-        n_matched = sum(1 for ct in cell_types if ct in expression_dict)
+        n_matched = sum(1 for ct in cell_types if _stats_label(ct) != ct)
         print(
             f"  UMAP dropdown stats: {n_matched}/{len(cell_types)} cell "
-            f"types matched a pseudobulk data_bot_id",
+            f"types matched pseudobulk rows",
             file=sys.stderr,
         )
         if n_matched < len(cell_types):
-            unmatched = [ct for ct in cell_types if ct not in expression_dict][:5]
+            unmatched = [ct for ct in cell_types if _stats_label(ct) == ct][:5]
             print(f"    unmatched (sample): {unmatched}", file=sys.stderr)
 
     fig = go.Figure()
@@ -4113,7 +4134,11 @@ def render_page(
 
     umap_div = (
         build_umap_div(
-            umap_df, gene_name, expression_dict=expression_dict, std_dict=std_dict
+            umap_df,
+            gene_name,
+            expression_dict=expression_dict,
+            std_dict=std_dict,
+            conditions=_NAT_CONDITIONS if ds_key == "arabidopsis_nat" else None,
         )
         if umap_df is not None
         else None
