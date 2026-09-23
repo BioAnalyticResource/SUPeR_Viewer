@@ -3339,6 +3339,10 @@ def build_html(
         svg_string = f'<div class="page-message">{message}</div>'
     svg_container_class = ' class="message"' if message else ""
     title_suffix = f" - {gene_name}" if gene_name else ""
+    # Navbar: the gene (when there is one) and the dataset it's shown for.
+    header_context = " · ".join(
+        part for part in (gene_name, DATASETS[active_ds_key]["label"]) if part
+    )
 
     cellxgene_link = ""
     pub_link = ""
@@ -3562,6 +3566,7 @@ def build_html(
                     padding: 16px 32px;
                     display: flex;
                     align-items: center;
+                    justify-content: space-between;
                     gap: 24px;
                     flex-wrap: wrap;
                 }}
@@ -3582,7 +3587,6 @@ def build_html(
                     display: flex;
                     align-items: center;
                     gap: 16px;
-                    margin-left: auto;
                     flex-wrap: wrap;
                 }}
                 .ctrl-group {{
@@ -3810,7 +3814,7 @@ def build_html(
             <header>
                 <div class="header-title">
                     SUPeR Viewer
-                    <span>{gene_name}</span>
+                    <span>{header_context}</span>
                 </div>
 
                 <form class="header-controls" method="GET">
