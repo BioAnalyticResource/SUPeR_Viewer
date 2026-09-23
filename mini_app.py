@@ -1262,6 +1262,11 @@ def color_svg(
     # used to populate the highlight dropdown for this dataset/view.
     cell_types_seen = set()
 
+    # Highlight option -> the UMAP labels its shapes link to (the union that
+    # applyHighlight() highlights in the page). The violin panel draws one
+    # violin per option from these.
+    umap_labels_by_ct = {}
+
     # The pseudobulk name behind each underscore alias added by
     # _add_underscore_id_aliases ("5DAP_EMB" -> "5DAP EMB"). UMAP labels are
     # pseudobulk names, so coloured shapes carry them as data-umap-celltype.
@@ -1493,11 +1498,17 @@ def color_svg(
         elem.set("data-tooltip", text)
         elem.set("class", (elem.get("class", "") + " hoverable").strip())
 
-    def tag_celltype(elem, ct_label):
-        """Tag an element with its highlight-dropdown cell-type label."""
+    def tag_celltype(elem, ct_label, umap_label=None):
+        """Tag an element with its highlight-dropdown cell-type label and the
+        UMAP label(s) it links to (data-celltype when umap_label is None)."""
+        if umap_label:
+            elem.set("data-umap-celltype", umap_label)
         if ct_label:
             elem.set("data-celltype", ct_label)
             cell_types_seen.add(ct_label)
+            umap_labels_by_ct.setdefault(ct_label, set()).update(
+                (umap_label or ct_label).split("|")
+            )
 
     def set_fill(elem, color, opacity_val):
         """Set fill, handling inline style="fill:none" and bare fill="none" attribute."""
@@ -1542,9 +1553,7 @@ def color_svg(
             for p in el.iter(tag):
                 set_fill(p, color, opacity)
                 add_tooltip(p, tip)
-                tag_celltype(p, ct_label)
-                if umap_ct_label:
-                    p.set("data-umap-celltype", umap_ct_label)
+                tag_celltype(p, ct_label, umap_ct_label)
 
     if ds_key == "rice":
         # ── Runtime-derived SVG ID → expression_dict key matching ────────────
@@ -1682,8 +1691,7 @@ def color_svg(
             for p in ct_g.iter(f"{{{SVG_NS}}}path"):
                 set_fill(p, color, opacity)
                 add_tooltip(p, tip)
-                tag_celltype(p, ct_val)
-                p.set("data-umap-celltype", key)
+                tag_celltype(p, ct_val, key)
 
         samples_g = root.find(f'{{{SVG_NS}}}g[@id="samples"]')
 
@@ -1983,8 +1991,7 @@ def color_svg(
             ):
                 set_fill(el, color, opacity)
                 add_tooltip(el, tip)
-                tag_celltype(el, ct_label)
-                el.set("data-umap-celltype", umap_ct_label)
+                tag_celltype(el, ct_label, umap_ct_label)
 
             elif el.tag == f"{{{SVG_NS}}}g":
                 for child in el.iter():
@@ -1998,8 +2005,7 @@ def color_svg(
                     ):
                         set_fill(child, color, opacity)
                         add_tooltip(child, tip)
-                        tag_celltype(child, ct_label)
-                        child.set("data-umap-celltype", umap_ct_label)
+                        tag_celltype(child, ct_label, umap_ct_label)
 
     elif ds_key == "at_seed_martin":
         for el in root.iter():
@@ -2055,8 +2061,7 @@ def color_svg(
                 ):
                     set_fill(child, color, opacity)
                     add_tooltip(child, tip)
-                    tag_celltype(child, ct_label)
-                    child.set("data-umap-celltype", umap_ct_label)
+                    tag_celltype(child, ct_label, umap_ct_label)
 
     elif ds_key in (
             "at_flower_lee",
@@ -2109,8 +2114,7 @@ def color_svg(
             ):
                 set_fill(el, color, opacity)
                 add_tooltip(el, tip)
-                tag_celltype(el, ct_label)
-                el.set("data-umap-celltype", umap_ct_label)
+                tag_celltype(el, ct_label, umap_ct_label)
 
             elif el.tag == f"{{{SVG_NS}}}g":
                 # Clear group-level fill="none" so it doesn't cascade and override children
@@ -2128,8 +2132,7 @@ def color_svg(
                     ):
                         set_fill(child, color, opacity)
                         add_tooltip(child, tip)
-                        tag_celltype(child, ct_label)
-                        child.set("data-umap-celltype", umap_ct_label)
+                        tag_celltype(child, ct_label, umap_ct_label)
 
     if gene_name:
         add_gene_title(root, gene_name)
@@ -2159,7 +2162,7 @@ def color_svg(
     else:
         add_legend(root, gene_name or "Expression", colour_ceiling)
 
-    return tree, sorted(cell_types_seen)
+    return tree, sorted(cell_types_seen), umap_labels_by_ct
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -2881,7 +2884,7 @@ def build_umap_div(
     return fig.to_html(full_html=False, include_plotlyjs="cdn", div_id="umap-plot")
 
 
-def build_violin_div(umap_df, gene_name, cell_types_order=None):
+def build_violin_div(umap_df, gene_name, groups=None):
     """
     Plotly violin plot showing per-cell expression distributions by cell type.
     Complements the pseudobulk eFP SVG by revealing distributional shape
@@ -2899,9 +2902,13 @@ def build_violin_div(umap_df, gene_name, cell_types_order=None):
         Must have columns 'cell_type' and 'gene_expression'.
     gene_name : str
         Gene display name for the title.
-    cell_types_order : list[str] | None
-        If given, show only these cell types in this order (matches the
-        SVG highlight dropdown).  Otherwise sorted by descending median.
+    groups : dict[str, set[str]] | None
+        Highlight option -> the UMAP labels its eFP shapes link to (from
+        color_svg). One violin per option, holding exactly the cells that
+        option highlights on the UMAP. Options with no UMAP labels, or whose
+        labels all belong to other options (e.g. natanella's "Phloem (avg)"),
+        are left out so no cell is counted twice. Without groups (or if none
+        remain), one violin per UMAP cell type. Sorted by descending median.
 
     Returns an HTML div string (no full page, no plotly.js include —
     relies on the UMAP section having already loaded plotly via CDN).
@@ -2915,20 +2922,33 @@ def build_violin_div(umap_df, gene_name, cell_types_order=None):
     ct_col = umap_df["cell_type"].astype(str)
     expr_col = umap_df["gene_expression"].to_numpy(dtype=float)
 
-    # ── Determine cell-type ordering ─────────────────────────────────────
-    if cell_types_order:
-        available = set(ct_col.unique())
-        cell_types = [ct for ct in cell_types_order if ct in available]
-        if not cell_types:
-            cell_types = sorted(available)
-    else:
-        cell_types = sorted(ct_col.unique())
+    # ── One violin per Highlight option ──────────────────────────────────
+    available = set(ct_col.unique())
+    labels_by_name = {}
+    for name, labels in sorted((groups or {}).items()):
+        if labels & available:
+            labels_by_name[name] = labels & available
+    # Largest first, so an aggregate option ("Xylem (combined)") is dropped
+    # rather than the single cell types it covers.
+    for name in sorted(labels_by_name, key=lambda n: -len(labels_by_name[n])):
+        others = set().union(
+            *(labels for other, labels in labels_by_name.items() if other != name)
+        )
+        if labels_by_name[name] <= others:
+            del labels_by_name[name]
+    if not labels_by_name:
+        labels_by_name = {ct: {ct} for ct in sorted(available)}
+    masks = {
+        name: ct_col.isin(labels).to_numpy()
+        for name, labels in labels_by_name.items()
+    }
+    cell_types = list(masks)
 
     # Sort by median expression descending so the most-expressed cell
     # types appear on the left — easier to scan visually.
     ct_medians = {}
     for ct in cell_types:
-        vals = expr_col[ct_col == ct]
+        vals = expr_col[masks[ct]]
         ct_medians[ct] = float(np.median(vals)) if len(vals) else 0.0
     cell_types = sorted(cell_types, key=lambda c: ct_medians[c], reverse=True)
 
@@ -2938,7 +2958,7 @@ def build_violin_div(umap_df, gene_name, cell_types_order=None):
     # ── Compute stats for annotations ────────────────────────────────────
     ct_stats = {}
     for ct in cell_types:
-        vals = expr_col[ct_col == ct]
+        vals = expr_col[masks[ct]]
         n = len(vals)
         n_expr = int(np.sum(vals > 0))
         pct = (n_expr / n * 100) if n else 0.0
@@ -2982,8 +3002,7 @@ def build_violin_div(umap_df, gene_name, cell_types_order=None):
     ]
 
     for i, ct in enumerate(cell_types):
-        mask = ct_col == ct
-        vals = expr_col[mask]
+        vals = expr_col[masks[ct]]
         s = ct_stats[ct]
         color = colors[i % len(colors)]
 
@@ -4180,7 +4199,7 @@ def render_page(
 
     # ── Absolute SVG ─────────────────────────────────────────────────────
     ET.register_namespace("", "http://www.w3.org/2000/svg")
-    svg_tree, cell_types = color_svg(
+    svg_tree, cell_types, umap_labels_by_ct = color_svg(
         svg_template,
         expression_dict,
         ds_key,
@@ -4195,7 +4214,7 @@ def render_page(
     rel_control = _RELATIVE_CONTROL.get(ds_key)
     if rel_control:
         ET.register_namespace("", "http://www.w3.org/2000/svg")
-        svg_tree_rel, _ = color_svg(
+        svg_tree_rel, _, _ = color_svg(
             svg_template,
             expression_dict,
             ds_key,
@@ -4219,7 +4238,7 @@ def render_page(
         else None
     )
     violin_div = (
-        build_violin_div(umap_df, gene_name, cell_types_order=cell_types)
+        build_violin_div(umap_df, gene_name, groups=umap_labels_by_ct)
         if umap_df is not None
         else None
     )
