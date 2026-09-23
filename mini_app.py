@@ -3724,7 +3724,7 @@ def build_html(
                     <span>{gene_name}</span>
                 </div>
 
-                <form class="header-controls" method="GET" onsubmit="return validateGene()">
+                <form class="header-controls" method="GET">
         
                     <div class="ctrl-group">
                         <label for="tissue-select">Tissue:</label>
