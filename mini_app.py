@@ -594,6 +594,18 @@ def root_celltype_label(svg_id):
     return _ROOT_SUFFIX_LABELS.get(rest, rest.replace("_", " ").title())
 
 
+def root_umap_label(svg_id):
+    """
+    The {genotype}_{cell type} pseudobulk row, which is also the UMAP label,
+    that a Shahan-root SVG id belongs to (e.g. 'shr2_top_endodermis' ->
+    'shr2_Root endodermis').
+    """
+    genotype = next(
+        (pre for pre in _ROOT_GENOTYPE_PREFIXES if svg_id.startswith(pre)), ""
+    )
+    return genotype + root_celltype_label(svg_id)
+
+
 def seed_celltype_label(svg_id):
     """Strip the DAP timepoint prefix off a Martin-seed SVG id."""
     for tp in ("3DAP_", "5DAP_", "7DAP_"):
@@ -1242,6 +1254,11 @@ def color_svg(
     # used to populate the highlight dropdown for this dataset/view.
     cell_types_seen = set()
 
+    # The pseudobulk name behind each underscore alias added by
+    # _add_underscore_id_aliases ("5DAP_EMB" -> "5DAP EMB"). UMAP labels are
+    # pseudobulk names, so coloured shapes carry them as data-umap-celltype.
+    pseudobulk_name = {k.replace(" ", "_"): k for k in expression_dict if " " in k}
+
     if ds_key == "arabidopsis_nat":
         vis_keys = (
                 [f"{c}_Guard" for c in conditions]
@@ -1658,6 +1675,7 @@ def color_svg(
                 set_fill(p, color, opacity)
                 add_tooltip(p, tip)
                 tag_celltype(p, ct_val)
+                p.set("data-umap-celltype", key)
 
         samples_g = root.find(f'{{{SVG_NS}}}g[@id="samples"]')
 
@@ -1921,6 +1939,7 @@ def color_svg(
                 continue
             v = expression_dict[el_id]
             ct_label = root_celltype_label(el_id)
+            umap_ct_label = root_umap_label(el_id)
             cell_types_seen.add(ct_label)
 
             if control == "Col-0":
@@ -1957,6 +1976,7 @@ def color_svg(
                 set_fill(el, color, opacity)
                 add_tooltip(el, tip)
                 tag_celltype(el, ct_label)
+                el.set("data-umap-celltype", umap_ct_label)
 
             elif el.tag == f"{{{SVG_NS}}}g":
                 for child in el.iter():
@@ -1971,6 +1991,7 @@ def color_svg(
                         set_fill(child, color, opacity)
                         add_tooltip(child, tip)
                         tag_celltype(child, ct_label)
+                        child.set("data-umap-celltype", umap_ct_label)
 
     elif ds_key == "at_seed_martin":
         for el in root.iter():
@@ -1990,9 +2011,14 @@ def color_svg(
             # compartment codes ("3DAP MCE", "3DAP CZE", ...) that were
             # averaged together to color this shape. Tag with all of them
             # (pipe-separated) so hovering highlights every contributing
-            # compartment's points instead of matching nothing.
+            # compartment's points instead of matching nothing. Every other
+            # shape carries the pseudobulk name that coloured it.
             _umap_compartments = _SEED_3DAP_GROUP_TO_COMPARTMENTS.get(el_id)
-            umap_ct_label = "|".join(_umap_compartments) if _umap_compartments else None
+            umap_ct_label = (
+                "|".join(_umap_compartments)
+                if _umap_compartments
+                else pseudobulk_name.get(el_id, el_id)
+            )
 
             v = expression_dict[el_id]
             if control == "median" and median_ctrl is not None:
@@ -2022,8 +2048,7 @@ def color_svg(
                     set_fill(child, color, opacity)
                     add_tooltip(child, tip)
                     tag_celltype(child, ct_label)
-                    if umap_ct_label:
-                        child.set("data-umap-celltype", umap_ct_label)
+                    child.set("data-umap-celltype", umap_ct_label)
 
     elif ds_key in (
             "at_flower_lee",
@@ -2048,6 +2073,7 @@ def color_svg(
             # derive from this same ct_label, so the highlight matching in
             # applyHighlight() (which compares them verbatim) still works.
             ct_label = el_id.replace("_", " ")
+            umap_ct_label = pseudobulk_name.get(el_id, el_id)
             cell_types_seen.add(ct_label)
 
             v = expression_dict[el_id]
@@ -2076,6 +2102,7 @@ def color_svg(
                 set_fill(el, color, opacity)
                 add_tooltip(el, tip)
                 tag_celltype(el, ct_label)
+                el.set("data-umap-celltype", umap_ct_label)
 
             elif el.tag == f"{{{SVG_NS}}}g":
                 # Clear group-level fill="none" so it doesn't cascade and override children
@@ -2094,6 +2121,7 @@ def color_svg(
                         set_fill(child, color, opacity)
                         add_tooltip(child, tip)
                         tag_celltype(child, ct_label)
+                        child.set("data-umap-celltype", umap_ct_label)
 
     if gene_name:
         add_gene_title(root, gene_name)
@@ -3145,14 +3173,15 @@ TOOLTIP_JS = """
   }, true);
 
   function attachHoverableListeners() {
-    // Listen on every <path> and <circle> inside the SVG container
+    // Listen on every <path>, <circle> and <polygon> inside the SVG container
+    // (the rosette 21d template draws its cells as polygons).
     // Only shapes color_svg actually colored get the 'hoverable' class
     // (added by add_tooltip). Some SVGs — natanella's included — render
     // legend captions as <path> text outlines too; without this scoping
     // those decorative paths would also get mouseenter/mouseleave
     // listeners, bolding every sibling caption's stroke and firing a
     // spurious scheduleUmapHighlight(null) on hover.
-    document.querySelectorAll('#svg-string path.hoverable, #svg-string circle.hoverable').forEach(function(el) {
+    document.querySelectorAll('#svg-string path.hoverable, #svg-string circle.hoverable, #svg-string polygon.hoverable').forEach(function(el) {
       if (el.dataset.hoverBound) return;
       el.dataset.hoverBound = '1';
 
@@ -3161,8 +3190,8 @@ TOOLTIP_JS = """
         var group = el.parentElement;
         if (!group || group.tagName.toLowerCase() !== 'g') return;
 
-        // Highlight all direct child paths/circles in this <g>
-        group.querySelectorAll(':scope > path, :scope > circle').forEach(function(sib) {
+        // Highlight all direct child paths/circles/polygons in this <g>
+        group.querySelectorAll(':scope > path, :scope > circle, :scope > polygon').forEach(function(sib) {
           if (!sib.dataset.origStroke) {
             sib.dataset.origStroke = sib.getAttribute('stroke-width') || '1';
             sib.dataset.origStrokeColor = sib.getAttribute('stroke') || '';
@@ -3176,12 +3205,12 @@ TOOLTIP_JS = """
         // scheduleUmapHighlight — so fast mouse movement across many
         // SVG shapes doesn't fire a Plotly restyle per pixel).
         // data-umap-celltype takes priority over the plain data-celltype
-        // when set: natanella's UMAP clusters are labeled condition+celltype
-        // together (e.g. "D0_Mesophyll"), and the seed dataset's coarse
-        // 3DAP shapes ("3DAP Endosperm") don't exist as UMAP labels at all —
-        // only their pipe-separated fine compartment codes do (e.g.
-        // "3DAP MCE|3DAP PEN|3DAP CZE") — so in both cases the bare
-        // cell-type name alone would never match a cluster.
+        // when set: it is the pseudobulk name that coloured the shape (the
+        // UMAP labels are pseudobulk names), or a pipe-separated list where
+        // one shape stands for several labels (the seed dataset's coarse
+        // 3DAP shapes, natanella's combined Phloem). Natanella's other
+        // shapes fall back to data-celltype, which matches its plain UMAP
+        // cell-type labels.
         scheduleUmapHighlight(el.getAttribute('data-umap-celltype') || el.getAttribute('data-celltype'));
       });
 
@@ -3209,6 +3238,7 @@ TOOLTIP_JS = """
      lag when someone hovers quickly. */
   let __umapCellIndex = null;   // { cellType: [pointIndices...] }
   let __umapHoverTimer = null;
+  let __umapBase = null;        // the Highlight dropdown's UMAP label(s), if any
   const UMAP_HOVER_DEBOUNCE_MS = 45;
 
   function buildUmapCellIndex() {
@@ -3223,6 +3253,17 @@ TOOLTIP_JS = """
     __umapCellIndex = idx;
   }
 
+  // cellType may be a single label or several pipe-separated ones (e.g. the
+  // seed dataset's coarse 3DAP shapes) — gather every matching point.
+  function umapPoints(cellType) {
+    let points = [];
+    (cellType || '').split('|').forEach(function(k) {
+      const idx = __umapCellIndex[k];
+      if (idx) points = points.concat(idx);
+    });
+    return points;
+  }
+
   function scheduleUmapHighlight(cellType) {
     const gd = document.getElementById('umap-plot');
     if (!gd) return;
@@ -3231,21 +3272,19 @@ TOOLTIP_JS = """
       __umapHoverTimer = null;
       if (!__umapCellIndex) buildUmapCellIndex();
       if (!__umapCellIndex) return;
-      if (!cellType) {
-        Plotly.restyle(gd, { selectedpoints: [null] }, [0]);
-        return;
-      }
-      // cellType may be a single label or several pipe-separated fine
-      // compartment codes (the seed dataset's coarse 3DAP shapes) —
-      // gather every matching point across all of them.
-      const keys = cellType.split('|');
-      let points = [];
-      keys.forEach(function(k) {
-        const idx = __umapCellIndex[k];
-        if (idx) points = points.concat(idx);
-      });
-      Plotly.restyle(gd, { selectedpoints: [points] }, [0]);
+      // Leaving a shape, or hovering one with no UMAP label, returns to the
+      // Highlight dropdown's selection (or no highlight) instead of dimming
+      // every point.
+      let points = umapPoints(cellType);
+      if (!points.length) points = umapPoints(__umapBase);
+      Plotly.restyle(gd, { selectedpoints: [points.length ? points : null] }, [0]);
     }, UMAP_HOVER_DEBOUNCE_MS);
+  }
+
+  // The Highlight dropdown's UMAP selection, which hovering returns to.
+  function setUmapBase(cellType) {
+    __umapBase = cellType || null;
+    scheduleUmapHighlight(null);
   }
 </script>
 """
@@ -4047,16 +4086,21 @@ def build_html(
                 }}
         
                 function applyHighlight(ct) {{
+                    const umapLabels = new Set();
                     document.querySelectorAll('#svg-string [data-celltype]').forEach(function(el) {{
                         el.classList.remove('celltype-highlight', 'celltype-dim');
                         if (ct) {{
                             if (el.getAttribute('data-celltype') === ct) {{
                                 el.classList.add('celltype-highlight');
+                                umapLabels.add(el.getAttribute('data-umap-celltype') || ct);
                             }} else {{
                                 el.classList.add('celltype-dim');
                             }}
                         }}
                     }});
+                    // Highlight the same cells on the UMAP that hovering these
+                    // shapes would.
+                    setUmapBase([...umapLabels].join('|'));
                 }}
         
                 const openBtn = document.getElementById('openPopupBtn');
