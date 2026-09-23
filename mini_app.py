@@ -2513,7 +2513,7 @@ def color_svg(
 # data in this database. Any other failure means the service is unavailable,
 # or (after gene validation) a wrong database name or a contract change.
 _NO_DATA_ERROR = "There are no data found for the given gene"
-_NO_DATA_MESSAGE = "No expression data for this gene in this dataset"
+_NO_DATA_MESSAGE = "No expression data for this gene in this dataset."
 _UNAVAILABLE_MESSAGE = "The data service is unavailable; try again shortly."
 
 
@@ -3310,6 +3310,7 @@ def build_html(
     # where the eFP would be, and has no UMAP or violin sections.
     if message:
         svg_string = f'<div class="page-message">{message}</div>'
+    svg_container_class = ' class="message"' if message else ""
     title_suffix = f" - {gene_name}" if gene_name else ""
 
     cellxgene_link = ""
@@ -3718,6 +3719,9 @@ def build_html(
                     font-size: 15px;
                     line-height: 1.8;
                 }}
+                #svg-container.message {{
+                    min-height: 0;
+                }}
                 #highlight-group select {{
                     padding: 4px 10px;
                     font-size: 13px;
@@ -3834,7 +3838,7 @@ def build_html(
                     {highlight_dropdown}
                 </div>
         
-                <div id="svg-container">
+                <div id="svg-container"{svg_container_class}>
                     <button id="openPopupBtn">Citation and Experiment Information</button>
                     <div id="popupOverlay" class="popup-overlay">
                         <div class="popup-content">
