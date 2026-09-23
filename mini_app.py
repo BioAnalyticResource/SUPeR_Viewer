@@ -4401,7 +4401,7 @@ def _run_local_server(port=8080, api_base=None):
 
     print(f"\n  eFP Viewer running on http://localhost:{port}/")
     print(f"  BAR API:  {BAR_API_BASE}")
-    print(f"  SVGs:     {_SCRIPT_DIR}")
+    print(f"  SVGs:     {os.path.join(_SCRIPT_DIR, 'svg_templates')}")
     print(f"  Ctrl+C to stop.\n")
     app.run(host="127.0.0.1", port=port, debug=True)
 
