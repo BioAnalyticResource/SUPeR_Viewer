@@ -2459,9 +2459,12 @@ def load_all_from_api(ds_key, gene_id):
         as strings. std_dict is keyed identically to expression_dict, and
         gene_id is used as the display name.
 
-    UMAP endpoint:
-        GET /gene_expression/umap/{umap_db}/{gene_id}
-        Returns per-cell records with umap_1, umap_2, expression, cell_type.
+    UMAP endpoints:
+        GET /umap_gene_expression/{umap_db}
+        Returns {cell_id: {"umap_1", "umap_2", "cell_type"}}, the same for
+        every gene.
+        GET /umap_gene_expression/{umap_db}/{gene_id}
+        Returns {cell_id: value}. Sparse: an absent cell_id is a zero.
 
     expression_dict (and therefore std_dict) is the SAME pseudobulk source
     the SVG hover tooltips are built from (see color_svg's raw_val()) — so
@@ -2491,7 +2494,7 @@ def load_all_from_api(ds_key, gene_id):
 
     expr_url = f"{BAR_API_BASE}/gene_expression/expression/{expr_db}/{gene_id}"
     print(f"  Fetching expression: {expr_url}", file=sys.stderr)
-    resp = requests.get(expr_url, timeout=30)
+    resp = requests.get(expr_url, timeout=(3, 15))
 
     if resp.status_code != 200:
         body = (
@@ -2540,34 +2543,32 @@ def load_all_from_api(ds_key, gene_id):
     )
 
     # ── UMAP ─────────────────────────────────────────────────────────────
+    # Both responses key cells by string cell_id. The coordinates are the
+    # same for every gene, so they're fetched once, and only after the gene
+    # call succeeds; a coordinate with no expression key is a zero.
     umap_data = None
 
     if umap_db is not None:
-        umap_url = f"{BAR_API_BASE}/umap_expression/{umap_db}/{gene_id}"
-        print(f"  Fetching UMAP: {umap_url}", file=sys.stderr)
+        cells_url = f"{BAR_API_BASE}/umap_gene_expression/{umap_db}/{gene_id}"
+        coords_url = f"{BAR_API_BASE}/umap_gene_expression/{umap_db}"
+        print(f"  Fetching UMAP expression: {cells_url}", file=sys.stderr)
 
         try:
-            uresp = requests.get(umap_url, timeout=60)
+            uresp = requests.get(cells_url, timeout=(3, 15))
             if uresp.status_code == 200:
-                upayload = uresp.json()
-                # BAR API nests: { "data": { "data": [ {umap_1, umap_2, expression, cell_type}, ... ] } }
-                urows = []
-                if isinstance(upayload, dict):
-                    inner = upayload.get("data", upayload)
-                    if isinstance(inner, dict):
-                        urows = inner.get("data", [])
-                    elif isinstance(inner, list):
-                        urows = inner
-                elif isinstance(upayload, list):
-                    urows = upayload
-
-                if urows:
+                cell_expr = uresp.json()["data"]
+                print(f"  Fetching UMAP coordinates: {coords_url}", file=sys.stderr)
+                cresp = requests.get(coords_url, timeout=(3, 15))
+                if cresp.status_code == 200:
+                    coords = cresp.json()["data"]
                     umap_data = pd.DataFrame(
                         {
-                            "UMAP_1": [float(r["umap_1"]) for r in urows],
-                            "UMAP_2": [float(r["umap_2"]) for r in urows],
-                            "cell_type": [str(r["cell_type"]) for r in urows],
-                            "gene_expression": [float(r["expression"]) for r in urows],
+                            "UMAP_1": [float(c["umap_1"]) for c in coords.values()],
+                            "UMAP_2": [float(c["umap_2"]) for c in coords.values()],
+                            "cell_type": [str(c["cell_type"]) for c in coords.values()],
+                            "gene_expression": [
+                                float(cell_expr.get(cell_id, 0)) for cell_id in coords
+                            ],
                         }
                     )
                     umap_data = umap_data.replace([np.inf, -np.inf], np.nan).dropna(
@@ -2575,7 +2576,10 @@ def load_all_from_api(ds_key, gene_id):
                     )
                     print(f"  UMAP rows loaded: {len(umap_data):,}", file=sys.stderr)
                 else:
-                    print("  UMAP endpoint returned no rows", file=sys.stderr)
+                    print(
+                        f"  UMAP coordinates API returned {cresp.status_code} — skipping",
+                        file=sys.stderr,
+                    )
             else:
                 print(
                     f"  UMAP API returned {uresp.status_code} — skipping",
