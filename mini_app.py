@@ -3408,10 +3408,10 @@ def build_html(
             </ul>
             """
     elif active_ds_key == "at_shoot_zhang":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         popup_info = "https://www.cell.com/developmental-cell/fulltext/S1534-5807(21)00161-1"
     elif active_ds_key == "at_seed_0d_lee":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
         art_source_info = \
             f"""
@@ -3425,19 +3425,19 @@ def build_html(
             </ul>
             """
     elif active_ds_key == "at_rosette_21d_lee":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
     elif active_ds_key == "at_rosette_30d_lee":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
     elif active_ds_key == "at_seedling_3d_lee":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
     elif active_ds_key == "at_seedling_6d_lee":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
     elif active_ds_key == "at_seedling_12d_lee":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
 
     umap_section = ""
@@ -3448,8 +3448,8 @@ def build_html(
                 {umap_div}
                 
                 <div id="cellxgene_link">
-                    This UMAP is subsampled to n=10000 cells, for the full UMAP with all points from the original 
-                    h5ad dataset, please go here <a href="{cellxgene_link}">CELLxGENE data portal</a>.
+                    This UMAP is subsampled to n=10000 cells, for the full UMAP with all points from the original
+                    h5ad dataset, please go to the <a href="{cellxgene_link}">BAR’s CELLxGENE data portal</a>.
                 </div>
             <div>
             </div>
