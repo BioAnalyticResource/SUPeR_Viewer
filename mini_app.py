@@ -193,36 +193,11 @@ DATASETS = {
     },
 }
 
-TISSUES_TO_AUTHORS = {
-    "Arabidopsis Leaf": ["Natanella Illouz-Eliaz"],
-    "Arabidopsis Seed": ["Caroline A. Martin", "Travis A. Lee"],
-    "Arabidopsis Seedling": ["Travis A. Lee"],
-    "Arabidopsis Root": ["Rachel Shahan"],
-    "Arabidopsis Silique": ["Travis A. Lee"],
-    "Arabidopsis Flower": ["Travis A. Lee"],
-    "Arabidopsis Stem": ["Travis A. Lee"],
-    "Arabidopsis Rosette": ["Travis A. Lee"],
-    "Arabidopsis Shoot": ["Tian-Qi Zhang"],
-    "Rice Leaf": ["Sean Robertson"],
-}
-
-AUTHORS_TO_TISSUES = {
-    "Natanella Illouz-Eliaz": ["Arabidopsis Leaf"],
-    "Caroline A. Martin": ["Arabidopsis Seed"],
-    "Travis A. Lee": [
-        "Arabidopsis Silique",
-        "Arabidopsis Seedling",
-        "Arabidopsis Seed",
-        "Arabidopsis Flower",
-        "Arabidopsis Stem",
-        "Arabidopsis Rosette",
-    ],
-    "Tian-Qi Zhang": ["Arabidopsis Shoot"],
-    "Sean Robertson": ["Rice Leaf"],
-    "Rachel Shahan": ["Arabidopsis Root"],
-}
-
-DATASET_TISSUES_AUTHORS = {
+# Tissue -> its datasets, in the order the Tissue dropdown lists them.
+DATASET_TISSUES = {
+    "Arabidopsis Leaf": {
+        "arabidopsis_nat": "Arabidopsis Drought (Illouz-Eliaz et al., 2025)"
+    },
     "Arabidopsis Seed": {
         "at_seed_martin": "Arabidopsis Seed (Martin et al., 2026)",
         "at_seed_0d_lee": "Arabidopsis Seed — 0 DAP (Lee et al., 2025)",
@@ -232,41 +207,20 @@ DATASET_TISSUES_AUTHORS = {
         "at_seedling_6d_lee": "Arabidopsis Seedling — 6 DAP (Lee et al., 2025)",
         "at_seedling_12d_lee": "Arabidopsis Seedling — 12 DAP (Lee et al., 2025)",
     },
-    "Arabidopsis Leaf": {
-        "arabidopsis_nat": "Arabidopsis Drought (Illouz-Eliaz et al., 2025)"
+    "Arabidopsis Root": {"at_root_rs": "Arabidopsis Root (Shahan et al., 2022)"},
+    "Arabidopsis Silique": {
+        "at_silique_lee": "Arabidopsis Silique (Lee et al., 2025)",
+    },
+    "Arabidopsis Flower": {"at_flower_lee": "Arabidopsis Flower (Lee et al., 2025)"},
+    "Arabidopsis Stem": {
+        "at_stem_lee": "Arabidopsis Stem (Lee et al., 2025)",
     },
     "Arabidopsis Rosette": {
         "at_rosette_21d_lee": "Arabidopsis Rosette — 21 DAP (Lee et al., 2025)",
         "at_rosette_30d_lee": "Arabidopsis Rosette — 30 DAP (Lee et al., 2025)",
     },
-    "Arabidopsis Root": {"at_root_rs": "Arabidopsis Root (Shahan et al., 2022)"},
-    "Arabidopsis Flower": {"at_flower_lee": "Arabidopsis Flower (Lee et al., 2025)"},
-    "Arabidopsis Stem": {
-        "at_stem_lee": "Arabidopsis Stem (Lee et al., 2025)",
-    },
     "Arabidopsis Shoot": {"at_shoot_zhang": "Arabidopsis Shoot (Zhang et al., 2021)"},
-    "Arabidopsis Silique": {
-        "at_silique_lee": "Arabidopsis Silique (Lee et al., 2025)",
-    },
     "Rice Leaf": {"rice": "Rice Drought-Salinity (Robertson et al., 2026)"},
-    "Travis A. Lee": {
-        "at_flower_lee": "Arabidopsis Flower (Lee et al., 2025)",
-        "at_silique_lee": "Arabidopsis Silique (Lee et al., 2025)",
-        "at_stem_lee": "Arabidopsis Stem (Lee et al., 2025)",
-        "at_seed_0d_lee": "Arabidopsis Seed — 0 DAP (Lee et al., 2025)",
-        "at_rosette_21d_lee": "Arabidopsis Rosette — 21 DAP (Lee et al., 2025)",
-        "at_rosette_30d_lee": "Arabidopsis Rosette — 30 DAP (Lee et al., 2025)",
-        "at_seedling_3d_lee": "Arabidopsis Seedling — 3 DAP (Lee et al., 2025)",
-        "at_seedling_6d_lee": "Arabidopsis Seedling — 6 DAP (Lee et al., 2025)",
-        "at_seedling_12d_lee": "Arabidopsis Seedling — 12 DAP (Lee et al., 2025)",
-    },
-    "Natanella Illouz-Eliaz": {
-        "arabidopsis_nat": "Arabidopsis Drought (Illouz-Eliaz et al., 2025)"
-    },
-    "Tian-Qi Zhang": {"at_shoot_zhang": "Arabidopsis Shoot (Zhang et al., 2021)"},
-    "Sean Robertson": {"rice": "Rice Drought-Salinity (Robertson et al., 2026)"},
-    "Rachel Shahan": {"at_root_rs": "Arabidopsis Root (Shahan et al., 2022)"},
-    "Caroline A. Martin": {"at_seed_martin": "Arabidopsis Seed (Martin et al., 2026)"},
 }
 
 # Column registry — per-dataset map of obs column key → display label.
@@ -537,6 +491,12 @@ _ROOT_SUFFIX_LABELS = {
     "xylem": "Xylem (combined)",
 }
 
+# Root shapes coloured with the average of several cell types link to every
+# one of their UMAP labels (pipe-separated), like natanella's combined Phloem.
+_ROOT_COMBINED_LABELS = {
+    "Xylem (combined)": ("Protoxylem", "Metaxylem"),
+}
+
 # Aliases for the "well-watered" / control condition across rice obs
 # spellings. The SVG panel header text is always literally "Well Watered"
 # (group id "Well.Watered"), but the underlying obs `Condition` value can be
@@ -598,12 +558,14 @@ def root_umap_label(svg_id):
     """
     The {genotype}_{cell type} pseudobulk row, which is also the UMAP label,
     that a Shahan-root SVG id belongs to (e.g. 'shr2_top_endodermis' ->
-    'shr2_Root endodermis').
+    'shr2_Root endodermis'). Combined shapes get one label per cell type,
+    pipe-separated ('shr2_top_xylem' -> 'shr2_Protoxylem|shr2_Metaxylem').
     """
     genotype = next(
         (pre for pre in _ROOT_GENOTYPE_PREFIXES if svg_id.startswith(pre)), ""
     )
-    return genotype + root_celltype_label(svg_id)
+    label = root_celltype_label(svg_id)
+    return "|".join(genotype + ct for ct in _ROOT_COMBINED_LABELS.get(label, (label,)))
 
 
 def seed_celltype_label(svg_id):
@@ -1254,6 +1216,11 @@ def color_svg(
     # used to populate the highlight dropdown for this dataset/view.
     cell_types_seen = set()
 
+    # Highlight option -> the UMAP labels its shapes link to (the union that
+    # applyHighlight() highlights in the page). The violin panel draws one
+    # violin per option from these.
+    umap_labels_by_ct = {}
+
     # The pseudobulk name behind each underscore alias added by
     # _add_underscore_id_aliases ("5DAP_EMB" -> "5DAP EMB"). UMAP labels are
     # pseudobulk names, so coloured shapes carry them as data-umap-celltype.
@@ -1485,11 +1452,17 @@ def color_svg(
         elem.set("data-tooltip", text)
         elem.set("class", (elem.get("class", "") + " hoverable").strip())
 
-    def tag_celltype(elem, ct_label):
-        """Tag an element with its highlight-dropdown cell-type label."""
+    def tag_celltype(elem, ct_label, umap_label=None):
+        """Tag an element with its highlight-dropdown cell-type label and the
+        UMAP label(s) it links to (data-celltype when umap_label is None)."""
+        if umap_label:
+            elem.set("data-umap-celltype", umap_label)
         if ct_label:
             elem.set("data-celltype", ct_label)
             cell_types_seen.add(ct_label)
+            umap_labels_by_ct.setdefault(ct_label, set()).update(
+                (umap_label or ct_label).split("|")
+            )
 
     def set_fill(elem, color, opacity_val):
         """Set fill, handling inline style="fill:none" and bare fill="none" attribute."""
@@ -1534,9 +1507,7 @@ def color_svg(
             for p in el.iter(tag):
                 set_fill(p, color, opacity)
                 add_tooltip(p, tip)
-                tag_celltype(p, ct_label)
-                if umap_ct_label:
-                    p.set("data-umap-celltype", umap_ct_label)
+                tag_celltype(p, ct_label, umap_ct_label)
 
     if ds_key == "rice":
         # ── Runtime-derived SVG ID → expression_dict key matching ────────────
@@ -1674,8 +1645,7 @@ def color_svg(
             for p in ct_g.iter(f"{{{SVG_NS}}}path"):
                 set_fill(p, color, opacity)
                 add_tooltip(p, tip)
-                tag_celltype(p, ct_val)
-                p.set("data-umap-celltype", key)
+                tag_celltype(p, ct_val, key)
 
         samples_g = root.find(f'{{{SVG_NS}}}g[@id="samples"]')
 
@@ -1975,8 +1945,7 @@ def color_svg(
             ):
                 set_fill(el, color, opacity)
                 add_tooltip(el, tip)
-                tag_celltype(el, ct_label)
-                el.set("data-umap-celltype", umap_ct_label)
+                tag_celltype(el, ct_label, umap_ct_label)
 
             elif el.tag == f"{{{SVG_NS}}}g":
                 for child in el.iter():
@@ -1990,8 +1959,7 @@ def color_svg(
                     ):
                         set_fill(child, color, opacity)
                         add_tooltip(child, tip)
-                        tag_celltype(child, ct_label)
-                        child.set("data-umap-celltype", umap_ct_label)
+                        tag_celltype(child, ct_label, umap_ct_label)
 
     elif ds_key == "at_seed_martin":
         for el in root.iter():
@@ -2047,8 +2015,7 @@ def color_svg(
                 ):
                     set_fill(child, color, opacity)
                     add_tooltip(child, tip)
-                    tag_celltype(child, ct_label)
-                    child.set("data-umap-celltype", umap_ct_label)
+                    tag_celltype(child, ct_label, umap_ct_label)
 
     elif ds_key in (
             "at_flower_lee",
@@ -2101,8 +2068,7 @@ def color_svg(
             ):
                 set_fill(el, color, opacity)
                 add_tooltip(el, tip)
-                tag_celltype(el, ct_label)
-                el.set("data-umap-celltype", umap_ct_label)
+                tag_celltype(el, ct_label, umap_ct_label)
 
             elif el.tag == f"{{{SVG_NS}}}g":
                 # Clear group-level fill="none" so it doesn't cascade and override children
@@ -2120,8 +2086,7 @@ def color_svg(
                     ):
                         set_fill(child, color, opacity)
                         add_tooltip(child, tip)
-                        tag_celltype(child, ct_label)
-                        child.set("data-umap-celltype", umap_ct_label)
+                        tag_celltype(child, ct_label, umap_ct_label)
 
     if gene_name:
         add_gene_title(root, gene_name)
@@ -2151,7 +2116,7 @@ def color_svg(
     else:
         add_legend(root, gene_name or "Expression", colour_ceiling)
 
-    return tree, sorted(cell_types_seen)
+    return tree, sorted(cell_types_seen), umap_labels_by_ct
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -2873,7 +2838,7 @@ def build_umap_div(
     return fig.to_html(full_html=False, include_plotlyjs="cdn", div_id="umap-plot")
 
 
-def build_violin_div(umap_df, gene_name, cell_types_order=None):
+def build_violin_div(umap_df, gene_name, groups=None):
     """
     Plotly violin plot showing per-cell expression distributions by cell type.
     Complements the pseudobulk eFP SVG by revealing distributional shape
@@ -2891,9 +2856,13 @@ def build_violin_div(umap_df, gene_name, cell_types_order=None):
         Must have columns 'cell_type' and 'gene_expression'.
     gene_name : str
         Gene display name for the title.
-    cell_types_order : list[str] | None
-        If given, show only these cell types in this order (matches the
-        SVG highlight dropdown).  Otherwise sorted by descending median.
+    groups : dict[str, set[str]] | None
+        Highlight option -> the UMAP labels its eFP shapes link to (from
+        color_svg). One violin per option, holding exactly the cells that
+        option highlights on the UMAP. Options with no UMAP labels, or whose
+        labels all belong to other options (e.g. natanella's "Phloem (avg)"),
+        are left out so no cell is counted twice. Without groups (or if none
+        remain), one violin per UMAP cell type. Sorted by descending median.
 
     Returns an HTML div string (no full page, no plotly.js include —
     relies on the UMAP section having already loaded plotly via CDN).
@@ -2907,20 +2876,33 @@ def build_violin_div(umap_df, gene_name, cell_types_order=None):
     ct_col = umap_df["cell_type"].astype(str)
     expr_col = umap_df["gene_expression"].to_numpy(dtype=float)
 
-    # ── Determine cell-type ordering ─────────────────────────────────────
-    if cell_types_order:
-        available = set(ct_col.unique())
-        cell_types = [ct for ct in cell_types_order if ct in available]
-        if not cell_types:
-            cell_types = sorted(available)
-    else:
-        cell_types = sorted(ct_col.unique())
+    # ── One violin per Highlight option ──────────────────────────────────
+    available = set(ct_col.unique())
+    labels_by_name = {}
+    for name, labels in sorted((groups or {}).items()):
+        if labels & available:
+            labels_by_name[name] = labels & available
+    # Largest first, so an aggregate option ("Xylem (combined)") is dropped
+    # rather than the single cell types it covers.
+    for name in sorted(labels_by_name, key=lambda n: -len(labels_by_name[n])):
+        others = set().union(
+            *(labels for other, labels in labels_by_name.items() if other != name)
+        )
+        if labels_by_name[name] <= others:
+            del labels_by_name[name]
+    if not labels_by_name:
+        labels_by_name = {ct: {ct} for ct in sorted(available)}
+    masks = {
+        name: ct_col.isin(labels).to_numpy()
+        for name, labels in labels_by_name.items()
+    }
+    cell_types = list(masks)
 
     # Sort by median expression descending so the most-expressed cell
     # types appear on the left — easier to scan visually.
     ct_medians = {}
     for ct in cell_types:
-        vals = expr_col[ct_col == ct]
+        vals = expr_col[masks[ct]]
         ct_medians[ct] = float(np.median(vals)) if len(vals) else 0.0
     cell_types = sorted(cell_types, key=lambda c: ct_medians[c], reverse=True)
 
@@ -2930,7 +2912,7 @@ def build_violin_div(umap_df, gene_name, cell_types_order=None):
     # ── Compute stats for annotations ────────────────────────────────────
     ct_stats = {}
     for ct in cell_types:
-        vals = expr_col[ct_col == ct]
+        vals = expr_col[masks[ct]]
         n = len(vals)
         n_expr = int(np.sum(vals > 0))
         pct = (n_expr / n * 100) if n else 0.0
@@ -2974,8 +2956,7 @@ def build_violin_div(umap_df, gene_name, cell_types_order=None):
     ]
 
     for i, ct in enumerate(cell_types):
-        mask = ct_col == ct
-        vals = expr_col[mask]
+        vals = expr_col[masks[ct]]
         s = ct_stats[ct]
         color = colors[i % len(colors)]
 
@@ -3312,6 +3293,10 @@ def build_html(
         svg_string = f'<div class="page-message">{message}</div>'
     svg_container_class = ' class="message"' if message else ""
     title_suffix = f" - {gene_name}" if gene_name else ""
+    # Navbar: the gene (when there is one) and the dataset it's shown for.
+    header_context = " · ".join(
+        part for part in (gene_name, DATASETS[active_ds_key]["label"]) if part
+    )
 
     cellxgene_link = ""
     pub_link = ""
@@ -3377,10 +3362,10 @@ def build_html(
             </ul>
             """
     elif active_ds_key == "at_shoot_zhang":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         popup_info = "https://www.cell.com/developmental-cell/fulltext/S1534-5807(21)00161-1"
     elif active_ds_key == "at_seed_0d_lee":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
         art_source_info = \
             f"""
@@ -3394,19 +3379,19 @@ def build_html(
             </ul>
             """
     elif active_ds_key == "at_rosette_21d_lee":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
     elif active_ds_key == "at_rosette_30d_lee":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
     elif active_ds_key == "at_seedling_3d_lee":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
     elif active_ds_key == "at_seedling_6d_lee":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
     elif active_ds_key == "at_seedling_12d_lee":
-        cellxgene_link = "<i>Under construction</i>"
+        cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
 
     umap_section = ""
@@ -3417,8 +3402,8 @@ def build_html(
                 {umap_div}
                 
                 <div id="cellxgene_link">
-                    This UMAP is subsampled to n=10000 cells, for the full UMAP with all points from the original 
-                    h5ad dataset, please go here <a href="{cellxgene_link}">CELLxGENE data portal</a>.
+                    This UMAP is subsampled to n=10000 cells, for the full UMAP with all points from the original
+                    h5ad dataset, please go to the <a href="{cellxgene_link}">BAR’s CELLxGENE data portal</a>.
                 </div>
             <div>
             </div>
@@ -3449,45 +3434,32 @@ def build_html(
             </div>
         """
 
+    # Tissue starts on the active dataset's tissue and Dataset lists that
+    # tissue's datasets, so the two agree; "All tissues" lists every dataset.
+    active_tissue = next(
+        (t for t, dss in DATASET_TISSUES.items() if active_ds_key in dss), ""
+    )
+    tissue_options = '            <option value="">All tissues</option>\n'
+    for tissue in DATASET_TISSUES:
+        sel = " selected" if tissue == active_tissue else ""
+        tissue_options += (
+            f'            <option value="{tissue}"{sel}>{tissue}</option>\n'
+        )
+
     ds_options = ""
     for key, meta in DATASETS.items():
+        if active_tissue and key not in DATASET_TISSUES[active_tissue]:
+            continue
         sel = " selected" if key == active_ds_key else ""
         ds_options += (
             f'            <option value="{key}"{sel}>{meta["label"]}</option>\n'
         )
 
-    # Tissue and Author start on the active dataset's pair, so the three
-    # selects agree when the page loads.
-    tissue_options = ""
-    for tissue in TISSUES_TO_AUTHORS:
-        in_tissue = active_ds_key in DATASET_TISSUES_AUTHORS.get(tissue, {})
-        sel = " selected" if in_tissue else ""
-        tissue_options += (
-            f'            <option value="{tissue}"{sel}>{tissue}</option>\n'
-        )
-
-    author_options = ""
-    for author in AUTHORS_TO_TISSUES:
-        by_author = active_ds_key in DATASET_TISSUES_AUTHORS.get(author, {})
-        sel = " selected" if by_author else ""
-        author_options += (
-            f'            <option value="{author}"{sel}>{author}</option>\n'
-        )
-
     js_col_map = json.dumps(DATASET_COLUMNS)
     js_default_genes = json.dumps(DATASET_DEFAULT_GENES)
     js_marker_genes = json.dumps(DATASET_MARKER_GENES)
-    js_dataset_tissues_authors = json.dumps(DATASET_TISSUES_AUTHORS)
-    js_tissues_to_authors = json.dumps(TISSUES_TO_AUTHORS)
-    js_authors_to_tissues = json.dumps(AUTHORS_TO_TISSUES)
-
-    active_ds_cols = DATASET_COLUMNS.get(active_ds_key, {active_col: active_col})
-    col_options = ""
-    for key, label in active_ds_cols.items():
-        sel = " selected" if key == active_col else ""
-        col_options += f'            <option value="{key}"{sel}>{label}</option>\n'
-
-    active_col_json = json.dumps(active_col)
+    js_dataset_tissues_authors = json.dumps(DATASET_TISSUES)
+    js_dataset_labels = json.dumps({k: v["label"] for k, v in DATASETS.items()})
 
     svg_absolute_js = json.dumps(svg_string)
     svg_relative_js = json.dumps(relative_svg_string or "")
@@ -3535,6 +3507,7 @@ def build_html(
                     padding: 16px 32px;
                     display: flex;
                     align-items: center;
+                    justify-content: space-between;
                     gap: 24px;
                     flex-wrap: wrap;
                 }}
@@ -3555,8 +3528,14 @@ def build_html(
                     display: flex;
                     align-items: center;
                     gap: 16px;
-                    margin-left: auto;
                     flex-wrap: wrap;
+                }}
+                /* Tissue + Dataset and Gene ID + Search each stay on one
+                   line; when the row is too narrow it wraps between them. */
+                .ctrl-pair {{
+                    display: flex;
+                    align-items: center;
+                    gap: 16px;
                 }}
                 .ctrl-group {{
                     display: flex;
@@ -3783,50 +3762,46 @@ def build_html(
             <header>
                 <div class="header-title">
                     SUPeR Viewer
-                    <span>{gene_name}</span>
+                    <span>{header_context}</span>
                 </div>
 
                 <form class="header-controls" method="GET">
         
-                    <div class="ctrl-group">
-                        <label for="tissue-select">Tissue:</label>
-                        <select id="tissue-select" onchange="updateAuthorDropdown(this.value);">{tissue_options}</select>
-                    </div>
-        
-                    <div class="ctrl-group">
-                        <label for="author-select">Author:</label>
-                        <select id="author-select" onchange="updateTissueDropdown(this.value);">{author_options}</select>
-                    </div>
-        
-                    <div class="ctrl-group">
-                        <label for="ds-select">Dataset:</label>
-                        <select id="ds-select" name="ds" onchange="updateColumnDropdown(this.value); updateDefaultGene(this.value); syncTissueAuthor(this.value);">{ds_options}</select>
-                    </div>
-        
-                    <div class="ctrl-group">
-                        <label for="col-select">Column:</label>
-                        <select id="col-select" name="col">{col_options}</select>
-                    </div>
-        
-                    <div class="ctrl-group">
-                        <label for="gene-input">Gene ID:</label>
-                        <div class="gene-input-wrapper">
-                            <input
-                                type="text"
-                                id="gene-input"
-                                name="gene"
-                                value="{gene_name.split('/')[0]}"
-                                placeholder="e.g. AT3G05727"
-                                spellcheck="false"
-                                autocomplete="off"
-                                autocorrect="off"
-                                autocapitalize="characters"
-                            >
-                            <div id="gene-suggestions"></div>
+                    <div class="ctrl-pair">
+                        <div class="ctrl-group">
+                            <label for="tissue-select">Tissue:</label>
+                            <select id="tissue-select" onchange="updateDatasetDropdown();">{tissue_options}</select>
+                        </div>
+
+                        <div class="ctrl-group">
+                            <label for="ds-select">Dataset:</label>
+                            <select id="ds-select" name="ds" onchange="updateColumn(this.value); updateDefaultGene(this.value);">{ds_options}</select>
                         </div>
                     </div>
         
-                    <button type="submit" class="search-btn">&#x1F50D; Search</button>
+                    <input type="hidden" id="col-input" name="col" value="{active_col}">
+
+                    <div class="ctrl-pair">
+                        <div class="ctrl-group">
+                            <label for="gene-input">Gene ID:</label>
+                            <div class="gene-input-wrapper">
+                                <input
+                                    type="text"
+                                    id="gene-input"
+                                    name="gene"
+                                    value="{gene_name.split('/')[0]}"
+                                    placeholder="e.g. AT3G05727"
+                                    spellcheck="false"
+                                    autocomplete="off"
+                                    autocorrect="off"
+                                    autocapitalize="characters"
+                                >
+                                <div id="gene-suggestions"></div>
+                            </div>
+                        </div>
+
+                        <button type="submit" class="search-btn">&#x1F50D; Search</button>
+                    </div>
                 </form>
             </header>
 
@@ -3866,10 +3841,8 @@ def build_html(
                 const DATASET_COLUMNS = {js_col_map};
                 const DATASET_DEFAULT_GENES = {js_default_genes};
                 const DATASET_MARKER_GENES = {js_marker_genes};
-                const DATASET_TISSUES_AUTHORS = {js_dataset_tissues_authors};
-                const TISSUES_TO_AUTHORS = {js_tissues_to_authors}
-                const AUTHORS_TO_TISSUES = {js_authors_to_tissues}
-                const ACTIVE_COL = {active_col_json};
+                const DATASET_TISSUES = {js_dataset_tissues_authors};
+                const DATASET_LABELS = {js_dataset_labels};
                 const SVG_ABSOLUTE = {svg_absolute_js};
                 const SVG_RELATIVE = {svg_relative_js};
                 let currentHighlight = "";
@@ -3975,50 +3948,12 @@ def build_html(
                     }});
                 }})();
         
-                function updateColumnDropdown(dsKey) {{
-                    const sel = document.getElementById('col-select');
-                    const cols = DATASET_COLUMNS[dsKey] || {{}};
-                    const prev = sel.value;
-                    sel.innerHTML = '';
-                    Object.entries(cols).forEach(function([value, label]) {{
-                        const opt = document.createElement('option');
-                        opt.value = value;
-                        opt.textContent = label;
-                        if (value === prev || value === ACTIVE_COL) opt.selected = true;
-                        sel.appendChild(opt);
-                    }});
-                }}
-        
-                function updateTissueDropdown(authorKey) {{
-                    const sel = document.getElementById('tissue-select');
-                    const datasets = AUTHORS_TO_TISSUES[authorKey] || [];
-                    const prev = sel.value;
-                    sel.innerHTML = '';
-                    datasets.forEach(function(tissue) {{
-                        const opt = document.createElement('option');
-                        opt.value = tissue;        
-                        opt.textContent = tissue;
-                        if (tissue === prev) opt.selected = true;
-                        sel.appendChild(opt);
-                    }});
-        
-                    updateDatasetDropdown();
-                }}
-        
-                function updateAuthorDropdown(tissueKey) {{
-                    const sel = document.getElementById('author-select');
-                    const datasets = TISSUES_TO_AUTHORS[tissueKey] || [];
-                    const prev = sel.value;
-                    sel.innerHTML = '';
-                    datasets.forEach(function(author) {{
-                        const opt = document.createElement('option');
-                        opt.value = author;        
-                        opt.textContent = author;
-                        if (author === prev) opt.selected = true;
-                        sel.appendChild(opt);
-                    }});
-        
-                    updateDatasetDropdown();
+                // The column is a hidden field: keep it if the dataset has
+                // it, otherwise use the dataset's first column.
+                function updateColumn(dsKey) {{
+                    const input = document.getElementById('col-input');
+                    const cols = Object.keys(DATASET_COLUMNS[dsKey] || {{}});
+                    if (!cols.includes(input.value)) input.value = cols[0] || '';
                 }}
         
                 // Pre-fills the Gene ID box with a sensible default gene for whichever
@@ -4033,46 +3968,25 @@ def build_html(
                     }}
                 }}
         
+                // Tissue filters the Dataset list ("All tissues" lists every
+                // dataset) and selects its first dataset, updating the column
+                // and default gene the same way a Dataset change does.
                 function updateDatasetDropdown() {{
                     const sel = document.getElementById('ds-select');
-                    const tissue = document.getElementById('tissue-select').value;
-                    const author = document.getElementById('author-select').value;
-                    
-                    const tissueMap = DATASET_TISSUES_AUTHORS[tissue] || {{}};
-                    const authorMap = DATASET_TISSUES_AUTHORS[author] || {{}};
-                    const tissueKeys = new Set(Object.keys(tissueMap));
-                    let keys = Object.keys(authorMap).filter(k => tissueKeys.has(k));
-                    if (!keys.length) keys = Object.keys(tissueMap); // fallback
-                    
+                    const tissueMap = DATASET_TISSUES[document.getElementById('tissue-select').value];
+                    const keys = Object.keys(DATASET_LABELS).filter(k => !tissueMap || k in tissueMap);
+
                     sel.innerHTML = '';
                     keys.forEach(function(key) {{
                         const opt = document.createElement('option');
                         opt.value = key;
-                        opt.textContent = tissueMap[key] || authorMap[key];
+                        opt.textContent = DATASET_LABELS[key];
                         sel.appendChild(opt);
                     }});
-                    
-                    const firstKey = keys[0];
-                    updateColumnDropdown(firstKey);
-                    updateDefaultGene(firstKey);
-                }}
 
-                // A direct Dataset change sets Tissue and Author to that
-                // dataset's pair (full lists, as on page load), leaving the
-                // Dataset list and the chosen dataset as they are.
-                function syncTissueAuthor(dsKey) {{
-                    [['tissue-select', Object.keys(TISSUES_TO_AUTHORS)],
-                     ['author-select', Object.keys(AUTHORS_TO_TISSUES)]].forEach(function([id, keys]) {{
-                        const sel = document.getElementById(id);
-                        sel.innerHTML = '';
-                        keys.forEach(function(key) {{
-                            const opt = document.createElement('option');
-                            opt.value = key;
-                            opt.textContent = key;
-                            if ((DATASET_TISSUES_AUTHORS[key] || {{}})[dsKey]) opt.selected = true;
-                            sel.appendChild(opt);
-                        }});
-                    }});
+                    const firstKey = keys[0];
+                    updateColumn(firstKey);
+                    updateDefaultGene(firstKey);
                 }}
         
                 function toggleView(curr) {{
@@ -4172,7 +4086,7 @@ def render_page(
 
     # ── Absolute SVG ─────────────────────────────────────────────────────
     ET.register_namespace("", "http://www.w3.org/2000/svg")
-    svg_tree, cell_types = color_svg(
+    svg_tree, cell_types, umap_labels_by_ct = color_svg(
         svg_template,
         expression_dict,
         ds_key,
@@ -4187,7 +4101,7 @@ def render_page(
     rel_control = _RELATIVE_CONTROL.get(ds_key)
     if rel_control:
         ET.register_namespace("", "http://www.w3.org/2000/svg")
-        svg_tree_rel, _ = color_svg(
+        svg_tree_rel, _, _ = color_svg(
             svg_template,
             expression_dict,
             ds_key,
@@ -4211,7 +4125,7 @@ def render_page(
         else None
     )
     violin_div = (
-        build_violin_div(umap_df, gene_name, cell_types_order=cell_types)
+        build_violin_div(umap_df, gene_name, groups=umap_labels_by_ct)
         if umap_df is not None
         else None
     )
