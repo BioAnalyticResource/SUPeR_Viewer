@@ -118,7 +118,6 @@ DATASETS = {
         "label": "Arabidopsis Seed (Martin et al., 2026)",
         "h5ad": "/mnt/home/sqiao/h5ad_files/at_seed_martin.h5ad",
         "svg": os.path.join(_SCRIPT_DIR, "svg_templates", "martin_2026_at_seed.svg"),
-        "svg_l3": os.path.join(_SCRIPT_DIR, "svg_templates", "martin_2026_at_seed_l3.svg"),
         "umap_col": "level_2_annotation_timed",
         "opacity": 1.0,
     },
@@ -282,7 +281,6 @@ DATASET_COLUMNS = {
     },
     "at_seed_martin": {
         "level_2_annotation_timed": "TypexTimepoint",
-        "level_3_annotation_full_timed": "Level 3",
     },
     "at_flower_lee": {
         "CellType": "cell type",
@@ -4218,12 +4216,6 @@ def main():
                 html_error(f"SVG template not found: {svg_template}")
                 return
 
-            if (
-                    ds_key == "at_seed_martin"
-                    and col_key == "level_3_annotation_full_timed"
-            ):
-                svg_template = cfg.get("svg_l3", svg_template)
-
             expression_dict, gene_name, umap_df, std_dict = load_all_from_api(
                 ds_key, gene_id
             )
@@ -4310,12 +4302,6 @@ def main():
                 else next(iter(allowed_cols), DEFAULT_COLUMN)
             )
 
-            if (
-                    args.ds_key == "at_seed_martin"
-                    and col_key == "level_3_annotation_full_timed"
-            ):
-                svg_template = cfg.get("svg_l3", svg_template)
-
             if not os.path.exists(svg_template):
                 print(f"Error: file not found: {svg_template}")
                 sys.exit(1)
@@ -4389,8 +4375,6 @@ def _run_local_server(port=8080, api_base=None):
         opacity = cfg["opacity"]
 
         svg_template = cfg["svg"]
-        if ds_key == "at_seed_martin" and col_key == "level_3_annotation_full_timed":
-            svg_template = cfg.get("svg_l3", svg_template)
 
         if not os.path.exists(svg_template):
             return (
