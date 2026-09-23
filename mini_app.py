@@ -1029,7 +1029,7 @@ def add_relative_legend_labeled(root, gene_name, log2_max, control_label, n_boxe
     hy += header_fs + 4
     g.append(txt(x0, hy, f"vs {control_label} Control"))
     hy += font_size + 4
-    g.append(txt(x0, hy, "Log\u2082 Ratio"))
+    g.append(txt(x0, hy, "Log fold-change"))
 
     boxes_y0 = y0 + header_h
 
@@ -1194,7 +1194,7 @@ def add_mean_ctrl_circle(root, gene_name, median_ctrl, radius=40):
     circle.set(
         "data-tooltip",
         f"Mean control (CTRL)\nMean_CTRL from pseudobulk dump: {median_ctrl:.4f}\n"
-        f"(log\u2082 ratio = 0 reference)",
+        f"(log fold-change = 0 reference)",
     )
     circle.set("class", "hoverable")
     g.append(circle)
