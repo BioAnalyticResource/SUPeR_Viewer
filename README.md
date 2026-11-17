@@ -1,10 +1,9 @@
 # SUPeR Viewer (sscRNA-seq UMAP/pseudospatial eFP Browser Viewer)
 
-Preliminary SUPeR Viewer which accesses BAR API (runs local). If you need to preview your SVG/H5AD without BAR API access (localhost or BAR), [here](#h5ad-preview). 
+Preliminary SUPeR Viewer which accesses BAR API (runs local). If you need to preview your SVG/H5AD without BAR API access (localhost or BAR), [here](#previewing-your-own-h5ad-and-svg). 
 For one gene in one single-cell dataset, `mini_app.py` shows a coloured eFP diagram, a UMAP of single cells and a violin panel. All data comes from the BAR API (`https://bar.utoronto.ca/api_dev`), so no h5ad files are needed.
 
 ## Previewing your own h5ad and SVG
-(#h5ad-preview)
 
 
 This version only reads from the BAR API. To check a new h5ad and SVG without the API, use the original h5ad version, saved under the `steven-as-received` tag. It writes one static HTML page. It doesn't have the current UI, so use it to check that your data and SVG line up, not as a preview of the live site.
