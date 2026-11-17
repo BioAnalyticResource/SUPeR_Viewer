@@ -6,7 +6,7 @@ For one gene in one single-cell dataset, `mini_app.py` shows a coloured eFP diag
 ## Previewing your own h5ad and SVG
 
 
-This version only reads from the BAR API. To check a new h5ad and SVG without the API, use the original h5ad version, saved under the `steven-as-received` tag. It writes one static HTML page. It doesn't have the current UI, so use it to check that your data and SVG line up, not as a preview of the live site.
+This version only reads from the BAR API. To check a new h5ad and SVG without the API, use the original h5ad version, saved under the `steven-as-received` tag. It writes one static HTML page. It doesn't have the current UI which I updated,  so use it to check that your data and SVG line up, not as a preview of the live site.
 
 1. Get the original version and its packages:
 
@@ -22,7 +22,7 @@ This version only reads from the BAR API. To check a new h5ad and SVG without th
    - `DATASET_TISSUES_AUTHORS`: a label for the dropdown
    - `DATASET_DEFAULT_GENES`: a gene that's in your file
 
-3. Make sure the `<g>` ids under `samples` in your SVG match the h5ad cell-type names exactly. Steven's README (linked below) explains how.
+3. Make sure the `<g>` ids under `samples` in your SVG match the h5ad cell-type names exactly. Steven's README (https://github.com/StevenQiaoUT/SUPeR_Viewer) explains the details.
 
 4. Write the page and open it in a browser:
 
@@ -30,7 +30,7 @@ This version only reads from the BAR API. To check a new h5ad and SVG without th
    .venv-h5ad/bin/python mini_app.py my_dataset AT3G55980 --output out.html
    ```
 
-Run `git checkout main` to go back.
+Run `git checkout main` to go back to the BAR API version.
 
 ## Run it locally
 
