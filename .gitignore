@@ -25,3 +25,7 @@ preview/
 CLAUDE.md
 docs/
 .claude/
+
+# local data and Claude worktrees
+data/
+.claude/worktrees/
