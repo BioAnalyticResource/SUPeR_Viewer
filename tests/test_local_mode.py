@@ -192,21 +192,85 @@ def test_grey_group_outside_samples_is_reported(tmp_path):
     assert not any("outside the samples layer" in p for p in problems)
 
 
+SAMPLES_N = "{0} treated as part of the samples layer (Inkscape renamed a copy)."
+
+
+def test_inkscape_renamed_samples_layers(tmp_path):
+    """Inkscape renames an imported piece's samples layer to samples-6, then
+    samples-6-3; groups in those layers match by name like any other."""
+    svg = tmp_path / "s.svg"
+    svg.write_text(f"""<svg xmlns="{NS}">
+      <g id="samples"><g id="Anther" fill="#E6E6E6"><path d="M0 0h1v1z"/></g></g>
+      <g id="g1"><g id="samples-6"><g id="Pollen" fill="#E6E6E6"><path d="M0 0h1v1z"/></g></g></g>
+      <g id="g2"><g id="samples-6-3"><g id="Tapetum" fill="#E6E6E6"><path d="M0 0h1v1z"/></g></g></g>
+    </svg>""")
+    tissues, problems = M.local_tissues(svg, ["Anther", "Pollen", "Tapetum"])
+    assert sorted(t["id"] for t in tissues) == ["Anther", "Pollen", "Tapetum"]
+    assert problems == [SAMPLES_N.format('"samples-6"'), SAMPLES_N.format('"samples-6-3"')]
+    tree, cts, _ = M.color_from_tissues(svg, {"Anther": 1.0, "Pollen": 0.5, "Tapetum": 0.0}, tissues)
+    assert cts == ["Anther", "Pollen", "Tapetum"]
+
+
+def test_ids_in_renamed_layers_stay_exact(tmp_path):
+    """Only the layer name is lenient: Anther-3, anther or "Developing ovule"
+    inside samples-6 are reported, never matched."""
+    svg = tmp_path / "s.svg"
+    svg.write_text(f"""<svg xmlns="{NS}">
+      <g id="samples"><g id="Pollen"><path d="M0 0h1v1z"/></g></g>
+      <g id="g1"><g id="samples-6">
+        <g id="Anther-3"><path d="M0 0h1v1z"/></g>
+        <g id="anther"><path d="M0 0h1v1z"/></g>
+        <g id="Developing ovule"><path d="M0 0h1v1z"/></g>
+      </g></g>
+    </svg>""")
+    tissues, problems = M.local_tissues(svg, ["Anther", "Developing ovule", "Pollen"])
+    assert [t["id"] for t in tissues] == ["Pollen"]
+    for gid in ("Anther-3", "anther", "Developing ovule"):
+        assert f'Group "{gid}" matches no label.' in problems
+    assert "Labels no group shows: Anther, Developing ovule." in problems
+
+
+@pytest.mark.parametrize("layer", ["samplesX", "my_samples", "samples_6", "samples-", "Samples-6"])
+def test_other_names_are_not_samples_layers(tmp_path, layer):
+    svg = tmp_path / "s.svg"
+    svg.write_text(f"""<svg xmlns="{NS}">
+      <g id="samples"><g id="Pollen"><path d="M0 0h1v1z"/></g></g>
+      <g id="{layer}"><g id="Anther" fill="#E6E6E6"><path d="M0 0h1v1z"/></g></g>
+    </svg>""")
+    tissues, problems = M.local_tissues(svg, ["Anther", "Pollen"])
+    assert [t["id"] for t in tissues] == ["Pollen"]  # names aren't matched outside a samples layer
+    assert not any("treated as part of the samples layer" in p for p in problems)
+    assert 'Group "Anther" looks like a cell type but sits outside the samples layer (an imported drawing?).' in problems
+
+
+def inkscape_seed_with(tmp_path, leaf_id):
+    """Vin's drawing with the group Inkscape put in samples-6 renamed."""
+    tree = ET.parse(INKSCAPE_SEED)
+    layer = next(el for el in tree.getroot().iter() if el.get("id") == "samples-6")
+    next(c for c in layer if c.tag == f"{{{NS}}}g").set("id", leaf_id)
+    p = tmp_path / f"seed_{leaf_id}.svg"
+    tree.write(p)
+    return p
+
+
 @pytest.mark.skipif(not INKSCAPE_SEED.exists(), reason="Vin's Inkscape test drawing isn't on this machine")
 def test_inkscape_seed_leaf(tmp_path):
-    """Vin's drawing: the imported leaf (id "leaf", at g1 > samples-6 > leaf)."""
+    """Vin's drawing: the imported leaf stays at g1 > samples-6. Named after a
+    level_2 label it colours with no mapping; otherwise it's reported."""
     labels = ENDO + ["5DAP FUN"]
-    _, problems = M.local_tissues(INKSCAPE_SEED, labels, mapping=endosperm_mapping(tmp_path, "3DAP_endosperm"))
-    assert [p for p in problems if "outside" in p] == [
-        'Group "leaf" looks like a cell type but sits outside the samples layer (an imported drawing?).']
-    mapping = endosperm_mapping(tmp_path, "3DAP_endosperm", "leaf")
-    tissues, problems = M.local_tissues(INKSCAPE_SEED, labels, mapping=mapping)
-    assert not any("outside" in p for p in problems)
-    expr = {"3DAP MCE": 0.1, "3DAP PEN": 0.2, "3DAP CZE": 0.6, "5DAP FUN": 0.3, "Mean_CTRL": 0.2}
-    tree, cts, _ = M.color_from_tissues(INKSCAPE_SEED, expr, tissues, "G")
-    leaf = next(el for el in tree.getroot().iter() if el.get("id") == "leaf")
-    tips = {c.get("data-tooltip") for c in leaf.iter() if c is not leaf}
-    assert tips == {"leaf (mean of 3 cell types)\nAvg expression: 0.3000"}
+    svg = inkscape_seed_with(tmp_path, "3DAP_MCE")
+    tissues, problems = M.local_tissues(svg, labels)
+    assert SAMPLES_N.format('"samples-6"') in problems
+    assert not any("outside the samples layer" in p for p in problems)
+    tree, cts, _ = M.color_from_tissues(svg, {"3DAP MCE": 0.4, "5DAP FUN": 0.8, "Mean_CTRL": 0.2}, tissues, "G")
+    leaf = next(el for el in tree.getroot().iter() if el.get("id") == "3DAP_MCE")
+    assert {c.get("data-tooltip") for c in leaf.iter() if c is not leaf} == {"3DAP MCE\nAvg expression: 0.4000"}
+    assert "3DAP MCE" in cts
+
+    tissues, problems = M.local_tissues(inkscape_seed_with(tmp_path, "leaf"), labels)
+    assert 'Group "leaf" matches no label.' in problems
+    assert not any("outside the samples layer" in p for p in problems)
+    assert "leaf" not in {t["id"] for t in tissues}
 
 
 def run_app(*args):

@@ -2205,6 +2205,17 @@ def read_mapping(path):
     return mapping, bad
 
 
+# A samples layer: "samples", or a copy Inkscape renamed to keep ids unique
+# when a library piece with its own samples layer was imported or pasted
+# ("samples-6", then "samples-6-3"). Cell-type ids stay exact.
+_SAMPLES_LAYER = re.compile(r"samples(-\d+)*")
+
+
+def _samples_layers(root):
+    return [el for el in root.iter()
+            if _tag(el) == "g" and el.get("id") and _SAMPLES_LAYER.fullmatch(el.get("id"))]
+
+
 def local_tissues(svg_file, labels, xml=None, mapping=None):
     """The tissues to colour, and the problems to report: groups that match
     no label, and labels that no group shows."""
@@ -2220,16 +2231,19 @@ def local_tissues(svg_file, labels, xml=None, mapping=None):
             problems += [f"Mapping line {n} is not 'group, label': {line}" for n, line in bad]
         tissues = [{"id": gid, "name": labs[0] if len(labs) == 1 else gid, "samples": labs,
                     "controls": []} for gid, labs in mapped.items()]
-        samples = next((el for el in root.iter() if el.get("id") == "samples"), None)
-        if samples is None:
+        layers = _samples_layers(root)
+        if not layers:
             problems.append("The drawing has no #samples layer, so groups are matched anywhere in it.")
+        problems += [f'"{el.get("id")}" treated as part of the samples layer (Inkscape renamed a copy).'
+                     for el in layers if el.get("id") != "samples"]
         by_name = {}
         for lab in labels:
             by_name.setdefault(sanitise_label(lab), []).append(lab)
         named = set(mapped)
-        for el in (samples if samples is not None else root).iter():
+        # each element once, even where one samples layer sits inside another
+        for el in dict.fromkeys(d for layer in (layers or [root]) for d in layer.iter()):
             gid = el.get("id")
-            if _tag(el) != "g" or not gid or gid in named or gid == "samples":
+            if _tag(el) != "g" or not gid or gid in named or _SAMPLES_LAYER.fullmatch(gid):
                 continue
             hits = by_name.get(gid, [])
             if len(hits) == 1:
@@ -2238,10 +2252,12 @@ def local_tissues(svg_file, labels, xml=None, mapping=None):
             elif hits:
                 problems.append(f'Group "{gid}" matches several labels ({", ".join(hits)}); '
                                 "pair it with one in a mapping list.")
-        if samples is not None:
-            for el in samples:
-                if _tag(el) == "g" and el.get("id") and not any(d.get("id") in named for d in el.iter()):
-                    problems.append(f'Group "{el.get("id")}" matches no label.')
+        for layer in layers:
+            for el in layer:
+                gid = el.get("id")
+                if (_tag(el) == "g" and gid and not _SAMPLES_LAYER.fullmatch(gid)
+                        and not any(d.get("id") in named for d in el.iter())):
+                    problems.append(f'Group "{gid}" matches no label.')
     known = set(labels)
     problems += _grey_outside_samples(root, tissues, known)
     for t in tissues:
@@ -2259,10 +2275,12 @@ def local_tissues(svg_file, labels, xml=None, mapping=None):
 
 def _grey_outside_samples(root, tissues, labels):
     """Report groups that look like cell types but that nothing colours: a <g>
-    outside #samples whose own shapes are the placeholder grey #E6E6E6 (by
-    their style, fill attribute or an ancestor's), as an imported drawing's
-    groups are. Without a #samples layer every group is matched already."""
-    if not any(el.get("id") == "samples" for el in root.iter()):
+    outside every samples layer (samples, samples-6, ...) whose own shapes are
+    the placeholder grey #E6E6E6 (by their style, fill attribute or an
+    ancestor's), as an imported drawing's groups are. Without a samples layer
+    every group is matched already."""
+    layers = set(_samples_layers(root))
+    if not layers:
         return []
     coloured = {t["id"] for t in tissues if set(t["samples"]) & labels}
     found = []
@@ -2273,7 +2291,7 @@ def _grey_outside_samples(root, tissues, labels):
 
     def walk(el, fill, inside, covered):
         fill = own_fill(el) or fill
-        inside = inside or el.get("id") == "samples"
+        inside = inside or el in layers
         covered = covered or el.get("id") in coloured
         if (_tag(el) == "g" and el.get("id") and not inside and not covered
                 and any(_tag(c) in _SHAPE_TAGS and (own_fill(c) or fill) == "#e6e6e6" for c in el)):
