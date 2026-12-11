@@ -106,14 +106,16 @@ def expected(j=7):
     return df.groupby("c")["x"].agg(["mean", lambda v: v.std(ddof=0)]).set_axis(["mean", "sd"], axis=1)
 
 
-def assert_gene_7(d):
+def assert_gene_7(d, tol=1e-12):
+    """tol: counts are exact in the float32 matrix; a stored ln(1 + CP10K) is
+    rounded to float32 (about 6e-8 relative)."""
     g = d.gene("AT1G00007")
     ref = expected()
     for k in LABELS:
-        assert g.mean[k] == pytest.approx(ref.loc[k, "mean"], abs=1e-12)
-        assert g.sd[k] == pytest.approx(ref.loc[k, "sd"], abs=1e-12)
-    assert g.mean["Mean_CTRL"] == pytest.approx(LN[:, 7].mean(), abs=1e-12)
-    assert g.sd["Mean_CTRL"] == pytest.approx(LN[:, 7].std(), abs=1e-12)
+        assert g.mean[k] == pytest.approx(ref.loc[k, "mean"], abs=tol)
+        assert g.sd[k] == pytest.approx(ref.loc[k, "sd"], abs=tol)
+    assert g.mean["Mean_CTRL"] == pytest.approx(LN[:, 7].mean(), abs=tol)
+    assert g.sd["Mean_CTRL"] == pytest.approx(LN[:, 7].std(), abs=tol)
     assert g.n == {**{k: int((CT == k).sum()) for k in LABELS}, "Mean_CTRL": 500}
     return g
 
@@ -141,14 +143,14 @@ def test_counts_layer_beats_stored_log(tmp_path):
 def test_stored_ln1p_cp10k_used_as_is(tmp_path):
     d = L.LocalData(write(tmp_path, sp.csr_matrix(LN)), celltype="cell_type")
     assert d.matrix_kind == "ln1p_cp10k" and d.lib is None
-    assert_gene_7(d)
+    assert_gene_7(d, tol=1e-6)
 
 
 def test_empty_x_falls_back_to_logcounts(tmp_path):
     p = write(tmp_path, sp.csr_matrix((500, 40)), layers={"logcounts": sp.csr_matrix(LN)})
     d = L.LocalData(p, celltype="cell_type")
     assert d.verdicts["X"][0] == "empty" and d.matrix_key == "layer:logcounts"
-    assert_gene_7(d)
+    assert_gene_7(d, tol=1e-6)
 
 
 def test_scaled_matrix_stops(tmp_path):

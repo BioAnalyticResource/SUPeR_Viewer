@@ -7,7 +7,7 @@ included, with n; and Mean_CTRL, the same over every cell whatever its type.
 It also gives the per-cell values and the UMAP coordinates.
 
 An .h5ad is read with h5py. A matrix under about 1 GB in memory is loaded
-once as CSC; a larger one stays on disk and is read one gene's column at a
+once as float32 CSC (each gene's statistics are still computed in float64); a larger one stays on disk and is read one gene's column at a
 time, so a large file starts without loading it. (anndata's backed mode loads
 a whole CSR matrix to take one column, so it isn't used for that.)
 
@@ -89,25 +89,27 @@ class _Matrix:
             self.nnz = int(self.indptr[-1])
         elif isinstance(obj, h5py.Dataset):
             self.format, self.g, self.nnz = "dense", obj, None
-        else:  # in memory (RDS export): CSC, since columns are read most
-            self.format, self.m = "memory", sp.csc_matrix(obj, dtype=np.float64)
+        else:  # in memory: float32 CSC, since columns are read most; each
+            # column is returned as float64, so the statistics are float64
+            self.format, self.m = "memory", sp.csc_matrix(obj, dtype=np.float32)
             self.nnz = self.m.nnz
 
     def nbytes(self):
-        """Bytes the matrix takes in memory as float64 CSC (or dense)."""
+        """Bytes the matrix takes in memory as float32 CSC (or dense)."""
         if self.format == "dense":
-            return self.shape[0] * self.shape[1] * 8
-        return self.nnz * 12 + (self.shape[1] + 1) * 8
+            return self.shape[0] * self.shape[1] * 4
+        return self.nnz * 8 + (self.shape[1] + 1) * 8
 
     def to_memory(self):
-        """The same matrix, loaded once as CSC."""
+        """The same matrix, loaded once as float32 CSC. Counts are exact in
+        float32; a stored ln(1 + CP10K) is rounded at about 6e-8 relative."""
         if self.format == "memory":
             return self
         if self.format == "dense":
-            M = self.g[:]
+            M = self.g.astype(np.float32)[:]
         else:
             cls = sp.csr_matrix if self.format == "csr" else sp.csc_matrix
-            M = cls((self.g["data"][:], self.g["indices"][:], self.indptr), shape=self.shape)
+            M = cls((self.g["data"].astype(np.float32)[:], self.g["indices"][:], self.indptr), shape=self.shape)
         return _Matrix(M, self.shape)
 
     @property
@@ -133,7 +135,7 @@ class _Matrix:
 
     def column(self, j):
         if self.format == "memory":
-            return self.m[:, j].toarray().ravel()
+            return self.m[:, j].toarray().ravel().astype(np.float64)
         if self.format == "dense":
             return self.g[:, j].astype(np.float64)
         if self.format == "csr":
@@ -146,7 +148,7 @@ class _Matrix:
     def rows(self, idx):
         """Dense rows for sorted cell indices."""
         if self.format == "memory":
-            return self.m[idx].toarray()
+            return self.m[idx].toarray().astype(np.float64)
         if self.format == "dense":
             return self.g[idx, :].astype(np.float64)
         if self.format == "csc":
@@ -159,7 +161,7 @@ class _Matrix:
 
     def row_sums(self):
         if self.format == "memory":
-            return np.asarray(self.m.sum(1)).ravel()
+            return np.asarray(self.m.sum(1, dtype=np.float64)).ravel()
         n = self.shape[0]
         if self.format == "dense":
             step = max(1, CHUNK // max(1, self.shape[1]))
