@@ -31,6 +31,12 @@ This opens http://localhost:8080 with the gene box, eFP, UMAP and violin. Stop i
 
 Other options: `--gene ID` (the gene shown first), `--markers ID,ID,…` (gene-box suggestions), `--title TEXT`, `--about FILE` (text for the "Citation and Experiment Information" popup), `--embedding KEY` (obsm key, default `X_umap`), `--gene-ids COLUMN` (var column with AGI ids when the gene names are symbols), `--port N` and `--no-browser`. `uv run mini_app.py --help` lists them all.
 
+To send a preview back to a submitter, `--export DIR --genes ID,ID,...` writes instead of serving: one page per gene, an `index.html` linking them and one shared copy of `plotly.min.js`. The pages are the served page without the gene box. The folder opens from the file system with no server and no network, so it can be zipped and sent as it is:
+
+```bash
+uv run mini_app.py --demo --export flower_preview --genes AT1G04270,AT3G15510,AT1G17020
+```
+
 Save the options once and reuse them; flags on the command line override the file:
 
 ```bash
@@ -70,7 +76,7 @@ To write one page to a file instead:
 - `requirements.txt`: packages the server needs
 - `requirements-dev.txt`: the same, plus Flask for `--local`
 - `requirements-local.txt`: the same, plus everything local mode needs, for a venv or conda environment
-- `tests/`: tests for local mode (`uv run --with anndata --with pytest python -m pytest tests`)
+- `tests/`: tests for local mode (`uv run --with-requirements requirements-local.txt --with pytest python -m pytest tests`)
 - `tests/fixtures/`: saved API responses, and a six-gene subset of the flower h5ad
 - `demo/at_flower_lee.h5ad`: the flower data for `--demo` (19 MB)
 

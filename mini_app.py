@@ -3553,6 +3553,7 @@ def build_html(
         violin_div=None,
         message=None,
         note=None,
+        gene_box=True,
 ):
     # A message page keeps the header and search form, shows the message
     # where the eFP would be, and has no UMAP or violin sections.
@@ -3687,6 +3688,9 @@ def build_html(
                     This UMAP is subsampled to n=10000 cells, for the full UMAP with all points from the original
                     h5ad dataset, please go to the <a href="{cellxgene_link}">BAR’s CELLxGENE data portal</a>.
                 </div>"""
+    # A static export (--export) has no server to search, so its gene box is
+    # hidden; it stays in the page because the autocomplete script uses it.
+    gene_box_style = "" if gene_box else ' style="display:none"'
     note_div = (
         f'<div class="page-note" style="margin:6px 0;font-size:13px;color:#8a5a00;">{note}</div>'
         if note
@@ -4076,7 +4080,7 @@ def build_html(
         
                     <input type="hidden" id="col-input" name="col" value="{active_col}">
 
-                    <div class="ctrl-pair">
+                    <div class="ctrl-pair"{gene_box_style}>
                         <div class="ctrl-group">
                             <label for="gene-input">Gene ID:</label>
                             <div class="gene-input-wrapper">
@@ -4371,12 +4375,14 @@ def render_page(
         std_dict=None,
         tissues=None,
         note=None,
+        gene_box=True,
 ):
     """Given loaded data, produce the full HTML page string.
 
     tissues (local mode, --data) colours through color_from_tissues()
     instead of color_svg(), relative to Mean_CTRL or each group's control;
-    note is HTML shown under the eFP toolbar.
+    note is HTML shown under the eFP toolbar; gene_box=False hides the gene
+    search (--export's static pages).
 
     std_dict is passed through to build_umap_div() along with
     expression_dict so the UMAP dropdown's mean/std matches the SVG hover
@@ -4435,6 +4441,7 @@ def render_page(
         cell_types=cell_types,
         violin_div=violin_div,
         note=note,
+        gene_box=gene_box,
     )
 
 
@@ -4621,6 +4628,10 @@ def main():
                         help="var column with AGI ids when var_names are symbols (TAIR_ID and gene_id are found anyway)")
         lm.add_argument("--about", metavar="FILE", help="text for the Citation and Experiment Information popup")
         lm.add_argument("--no-browser", action="store_true", help="don't open a browser")
+        lm.add_argument("--export", metavar="DIR",
+                        help="instead of serving, write a static page per --genes gene, index.html and "
+                             "plotly.min.js into DIR; it opens from the file system with no server or network")
+        lm.add_argument("--genes", metavar="ID,ID,...", help="the genes --export writes pages for")
         lm.add_argument("--demo", action="store_true",
                         help="the Lee 2025 flower demo: demo/at_flower_lee.h5ad with its drawing")
         lm.add_argument("--save-config", metavar="FILE", help="write the options used to a YAML file")
@@ -4791,6 +4802,85 @@ _DEMO_FILE = os.path.join(_SCRIPT_DIR, "demo", "at_flower_lee.h5ad")
 _LOCAL_ERROR_MESSAGE = "Something went wrong with this gene; the console has the details."
 
 
+def _export_pages(out_dir, genes, data, svg, tissues, problems, title):
+    """--export: one static page per gene, index.html linking them and one
+    shared plotly.min.js, so the folder opens from the file system with no
+    server and no network. Returns an error message, or None."""
+    import html as _html
+    import shutil
+    import time
+    import plotly
+
+    global _PLOTLY_SRC
+    import local_data
+
+    wanted, missing = [], []
+    for q in (genes or "").split(","):
+        if q.strip():
+            try:
+                name = data.genes[data.find_gene(q)]
+            except local_data.UnknownGene:
+                missing.append(q.strip())
+                continue
+            if name not in wanted:
+                wanted.append(name)
+    if missing:
+        return f"--genes: not in the file: {', '.join(missing)}. Nothing was written."
+    if not wanted:
+        return "--export needs --genes ID,ID,... (the genes to write pages for)."
+
+    os.makedirs(out_dir, exist_ok=True)
+    plotly_js = os.path.join(os.path.dirname(plotly.__file__), "package_data", "plotly.min.js")
+    shutil.copyfile(plotly_js, os.path.join(out_dir, "plotly.min.js"))
+    _PLOTLY_SRC = "plotly.min.js"  # beside the pages
+
+    back = '<a href="index.html">All genes in this preview</a>'
+    note = "<br>".join([back] + [_html.escape(p) for p in problems])
+    pages = []
+    for name in wanted:
+        g = data.gene(name)
+        page = render_page(LOCAL_KEY, data.celltype, g.mean, g.display, data.umap_frame(g), svg, 1.0,
+                           std_dict=g.sd, tissues=tissues, note=note, gene_box=False)
+        fname = re.sub(r"[^A-Za-z0-9._-]", "_", name) + ".html"
+        with open(os.path.join(out_dir, fname), "w", encoding="utf-8") as f:
+            f.write(page)
+        pages.append((fname, g.display))
+        print(f"  wrote {os.path.join(out_dir, fname)}")
+
+    esc = _html.escape
+    items = "\n".join(f'      <li><a href="{esc(f)}">{esc(d)}</a></li>' for f, d in pages)
+    issues = "".join(f"<li>{esc(p)}</li>" for p in problems)
+    index = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SUPeR preview - {esc(title)}</title>
+  <style>
+    body {{ font-family: Arial, sans-serif; margin: 2em auto; max-width: 46em; color: #222; }}
+    h1 {{ font-size: 1.4em; }} li {{ margin: .3em 0; }} .meta {{ color: #555; font-size: .9em; }}
+  </style>
+</head>
+<body>
+  <h1>SUPeR preview: {esc(title)}</h1>
+  <p>One page per gene. Each opens from this folder, with no server and no network.</p>
+  <ul>
+{items}
+  </ul>
+  <p class="meta">Data: {esc(os.path.basename(os.path.normpath(str(data.path))))}, {data.n_cells:,} cells,
+    cell types from obs['{esc(data.celltype)}'] ({len(data.labels)} labels).<br>
+    Drawing: {esc(os.path.basename(svg))}.<br>
+    Values: mean ln(1 + CP10K) per cell type over all cells; relative view against Mean_CTRL.<br>
+    Written {time.strftime("%Y-%m-%d")} by SUPeR local mode (mini_app.py --export).</p>
+  {"<h2 style='font-size:1.1em'>Drawing and data</h2><ul class='meta'>" + issues + "</ul>" if issues else ""}
+</body>
+</html>
+"""
+    with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
+        f.write(index)
+    print(f"  wrote {os.path.join(out_dir, 'index.html')} and plotly.min.js")
+    return None
+
+
 def _run_data_mode(parser, args):
     """mini_app.py --data PATH --svg PATH [options]: read the file with
     local_data.py and serve SUPeR's page for it on the --local server."""
@@ -4903,6 +4993,14 @@ def _run_data_mode(parser, args):
         with open(args.about, encoding="utf-8") as f:
             paras = [p.strip() for p in f.read().split("\n\n") if p.strip()]
         _LOCAL["about_html"] = "".join(f"<p>{_html.escape(p)}</p>" for p in paras)
+
+    if args.export:
+        if err := _export_pages(args.export, args.genes, data, args.svg, tissues, problems, title):
+            stop(err)
+        print(f"\n  Open {os.path.join(args.export, 'index.html')} in a browser; the folder can be sent as it is.")
+        return
+    if args.genes:
+        stop("--genes goes with --export DIR.")
 
     if args.save_config:
         import yaml

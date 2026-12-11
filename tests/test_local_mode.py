@@ -1,8 +1,8 @@
 """Tests for local mode's generic colouring in mini_app.py (local_tissues()
-and color_from_tissues()). Offline; mini_app.py needs only the standard
-library for these.
+and color_from_tissues()), and --export. Offline; the colouring needs only
+the standard library, the export tests run mini_app.py --data.
 
-    uv run --with pytest python -m pytest tests/test_local_mode.py
+    uv run --with-requirements requirements-local.txt --with pytest python -m pytest tests/test_local_mode.py
 """
 import json
 from pathlib import Path
@@ -206,3 +206,43 @@ def test_inkscape_seed_leaf(tmp_path):
     leaf = next(el for el in tree.getroot().iter() if el.get("id") == "leaf")
     tips = {c.get("data-tooltip") for c in leaf.iter() if c is not leaf}
     assert tips == {"leaf (mean of 3 cell types)\nAvg expression: 0.3000"}
+
+
+def run_app(*args):
+    import subprocess
+    import sys
+
+    return subprocess.run([sys.executable, str(ROOT / "mini_app.py"), "--data", str(FIXTURES / "at_flower_lee_6genes.h5ad"),
+                           "--svg", str(FLOWER_SVG), "--celltype", "CellType", *args],
+                          capture_output=True, text=True, cwd=ROOT, timeout=120)
+
+
+def test_export_static_pages(tmp_path):
+    """--export writes one page per gene, index.html and one plotly.min.js,
+    with nothing loaded from the network."""
+    pytest.importorskip("plotly")
+    out = tmp_path / "preview"
+    r = run_app("--export", str(out), "--genes", "AT1G04270,at3g15510,AT1G04270")
+    assert r.returncode == 0, r.stderr
+    assert sorted(p.name for p in out.iterdir()) == ["AT1G04270.html", "AT3G15510.html", "index.html", "plotly.min.js"]
+    import plotly
+    bundle = Path(plotly.__file__).parent / "package_data" / "plotly.min.js"
+    assert (out / "plotly.min.js").read_bytes() == bundle.read_bytes()
+    index = (out / "index.html").read_text()
+    assert '<a href="AT1G04270.html">AT1G04270</a>' in index and '<a href="AT3G15510.html">AT3G15510</a>' in index
+    for name in ("AT1G04270.html", "AT3G15510.html"):
+        page = (out / name).read_text()
+        assert '<script charset="utf-8" src="plotly.min.js"></script>' in page
+        assert "cdn.plot.ly" not in page
+        assert '<div class="ctrl-pair" style="display:none">' in page  # gene box hidden
+        assert '<a href="index.html">All genes in this preview</a>' in page
+        assert 'data-celltype="Anther"' in page
+
+
+def test_export_unknown_gene_writes_nothing(tmp_path):
+    out = tmp_path / "preview"
+    r = run_app("--export", str(out), "--genes", "AT1G04270,AT9G99999")
+    assert r.returncode == 2 and "--genes: not in the file: AT9G99999. Nothing was written." in r.stderr
+    assert "Traceback" not in r.stderr and not out.exists()
+    r = run_app("--genes", "AT1G04270")
+    assert r.returncode == 2 and "--genes goes with --export DIR." in r.stderr
