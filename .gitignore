@@ -32,3 +32,5 @@ data/
 
 # ...except the small test subsample (six genes, all cells)
 !tests/fixtures/at_flower_lee_6genes.h5ad
+# ...and the --demo file
+!demo/at_flower_lee.h5ad

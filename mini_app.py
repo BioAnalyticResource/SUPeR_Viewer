@@ -4622,8 +4622,7 @@ def main():
         lm.add_argument("--about", metavar="FILE", help="text for the Citation and Experiment Information popup")
         lm.add_argument("--no-browser", action="store_true", help="don't open a browser")
         lm.add_argument("--demo", action="store_true",
-                        help="the Lee 2025 flower demo: downloads at_flower_lee.h5ad into data/ "
-                             "(checking its sha256) and shows it with its drawing")
+                        help="the Lee 2025 flower demo: demo/at_flower_lee.h5ad with its drawing")
         lm.add_argument("--save-config", metavar="FILE", help="write the options used to a YAML file")
         lm.add_argument("--config", metavar="FILE",
                         help="read options from a YAML file; flags on the command line override it")
@@ -4787,51 +4786,9 @@ _CONFIG_KEYS = {
 }
 _CONFIG_PATHS = ("data", "svg", "efp_xml", "mapping", "about")
 _LOCAL_NO_GENE_MESSAGE = "This gene is not in the data file."
-# --demo: the flower file, published as a GitHub Release asset
-_DEMO_URL = ("https://github.com/BioAnalyticResource/SUPeR_Viewer/releases/download/"
-             "demo-data-v1/at_flower_lee.h5ad")
-_DEMO_SHA256 = "53c4289f5d4a09c0bb1a7b558b75ce9f62902de4a79879bc346aead40c398674"
-_DEMO_FILE = os.path.join(_SCRIPT_DIR, "data", "at_flower_lee.h5ad")
+# --demo: the flower file, which ships with the repository
+_DEMO_FILE = os.path.join(_SCRIPT_DIR, "demo", "at_flower_lee.h5ad")
 _LOCAL_ERROR_MESSAGE = "Something went wrong with this gene; the console has the details."
-
-
-def _sha256(path):
-    import hashlib
-
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
-
-
-def _fetch_demo():
-    """Download the demo file into data/ unless it is already there, and check
-    its sha256. Returns an error message, or None."""
-    if os.path.exists(_DEMO_FILE):
-        if _sha256(_DEMO_FILE) == _DEMO_SHA256:
-            print(f"  demo file: {_DEMO_FILE} (checksum OK)")
-            return None
-        return (f"{_DEMO_FILE} exists but its sha256 isn't the demo file's. "
-                "Move it away and run --demo again.")
-    import urllib.request
-
-    os.makedirs(os.path.dirname(_DEMO_FILE), exist_ok=True)
-    part = _DEMO_FILE + ".part"
-    print(f"  downloading the demo file (about 19 MB) from\n  {_DEMO_URL}")
-    try:
-        urllib.request.urlretrieve(_DEMO_URL, part)
-    except OSError as e:
-        if os.path.exists(part):
-            os.remove(part)
-        return f"Can't download the demo file ({e})."
-    got = _sha256(part)
-    if got != _DEMO_SHA256:
-        os.remove(part)
-        return f"The downloaded demo file has sha256 {got}, not {_DEMO_SHA256}; it was deleted."
-    os.replace(part, _DEMO_FILE)
-    print(f"  saved {_DEMO_FILE} (checksum OK)")
-    return None
 
 
 def _run_data_mode(parser, args):
@@ -4878,8 +4835,9 @@ def _run_data_mode(parser, args):
         parser.set_defaults(**{_CONFIG_KEYS[k]: v for k, v in cfg.items()})
         args = parser.parse_args()  # flags on the command line override the file
 
-    if args.demo and os.path.abspath(args.data) == _DEMO_FILE and (err := _fetch_demo()):
-        stop(err)
+    if args.demo and os.path.abspath(args.data) == _DEMO_FILE and not os.path.isfile(_DEMO_FILE):
+        stop(f"The demo file {_DEMO_FILE} is missing. It ships with the repository; "
+             "a partial or shallow clone may have left it out.")
     if not args.data:
         stop("--data is required: an .h5ad, or a folder written by rds_tutorial.R.")
     if not args.svg:

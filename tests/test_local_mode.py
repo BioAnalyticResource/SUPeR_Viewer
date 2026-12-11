@@ -162,22 +162,10 @@ def test_mapping_bad_lines_and_unknown_ids(tmp_path):
     assert [t["id"] for t in tissues] == ["W0_Guard_cell", "not_in_drawing", "D0_Guard_cell"]
 
 
-def test_demo_download_checks_sha256(tmp_path, monkeypatch):
-    """--demo's download, from a file:// URL: kept when the sha256 matches,
-    deleted when it doesn't."""
-    src = FIXTURES / "at_flower_lee_6genes.h5ad"
-    dest = tmp_path / "data" / "demo.h5ad"
-    monkeypatch.setattr(M, "_DEMO_URL", src.as_uri())
-    monkeypatch.setattr(M, "_DEMO_FILE", str(dest))
-    monkeypatch.setattr(M, "_DEMO_SHA256", "0" * 64)
-    assert "not " + "0" * 64 in M._fetch_demo()
-    assert not dest.exists() and not (tmp_path / "data" / "demo.h5ad.part").exists()
-    monkeypatch.setattr(M, "_DEMO_SHA256", M._sha256(src))
-    assert M._fetch_demo() is None and dest.read_bytes() == src.read_bytes()
-    assert M._fetch_demo() is None  # already there: no download
 
-
-INKSCAPE_SEED = Path.home() / "dev" / "test-SVGs" / "inkscape_test_seed__martin_2026_at_seed.svg"
+INKSCAPE_SEED = next((p for p in (Path.home() / d / "inkscape_test_seed__martin_2026_at_seed.svg"
+                                   for d in ("test-SVGs", "dev/test-SVGs")) if p.exists()),
+                     Path("missing"))
 ENDO = ["3DAP MCE", "3DAP PEN", "3DAP CZE"]
 
 
