@@ -175,3 +175,46 @@ def test_demo_download_checks_sha256(tmp_path, monkeypatch):
     monkeypatch.setattr(M, "_DEMO_SHA256", M._sha256(src))
     assert M._fetch_demo() is None and dest.read_bytes() == src.read_bytes()
     assert M._fetch_demo() is None  # already there: no download
+
+
+INKSCAPE_SEED = Path.home() / "dev" / "test-SVGs" / "inkscape_test_seed__martin_2026_at_seed.svg"
+ENDO = ["3DAP MCE", "3DAP PEN", "3DAP CZE"]
+
+
+def endosperm_mapping(tmp_path, *ids):
+    p = tmp_path / "mapping.txt"
+    p.write_text("".join(f"{gid}, {lab}\n" for gid in ids for lab in ENDO))
+    return p
+
+
+def test_grey_group_outside_samples_is_reported(tmp_path):
+    """An imported group outside #samples, grey by inheritance, that nothing
+    colours is reported; once mapped it isn't. Coloured outlines aren't."""
+    svg = tmp_path / "s.svg"
+    svg.write_text(f"""<svg xmlns="{NS}">
+      <g id="samples"><g id="3DAP_Endosperm" fill="#E6E6E6"><path d="M0 0h1v1z"/></g></g>
+      <g id="outlines" fill="none"><path d="M0 0h1v1z"/></g>
+      <g id="g1"><g id="imported" fill="#e6e6e6"><g id="leaf"><path d="M0 0h1v1z"/></g></g></g>
+    </svg>""")
+    _, problems = M.local_tissues(svg, ["3DAP Endosperm"] + ENDO)
+    assert 'Group "leaf" looks like a cell type but sits outside the samples layer (an imported drawing?).' in problems
+    assert not any('"imported"' in p or '"outlines"' in p or '"g1"' in p for p in problems)
+    _, problems = M.local_tissues(svg, ["3DAP Endosperm"] + ENDO, mapping=endosperm_mapping(tmp_path, "leaf"))
+    assert not any("outside the samples layer" in p for p in problems)
+
+
+@pytest.mark.skipif(not INKSCAPE_SEED.exists(), reason="Vin's Inkscape test drawing isn't on this machine")
+def test_inkscape_seed_leaf(tmp_path):
+    """Vin's drawing: the imported leaf (id "leaf", at g1 > samples-6 > leaf)."""
+    labels = ENDO + ["5DAP FUN"]
+    _, problems = M.local_tissues(INKSCAPE_SEED, labels, mapping=endosperm_mapping(tmp_path, "3DAP_endosperm"))
+    assert [p for p in problems if "outside" in p] == [
+        'Group "leaf" looks like a cell type but sits outside the samples layer (an imported drawing?).']
+    mapping = endosperm_mapping(tmp_path, "3DAP_endosperm", "leaf")
+    tissues, problems = M.local_tissues(INKSCAPE_SEED, labels, mapping=mapping)
+    assert not any("outside" in p for p in problems)
+    expr = {"3DAP MCE": 0.1, "3DAP PEN": 0.2, "3DAP CZE": 0.6, "5DAP FUN": 0.3, "Mean_CTRL": 0.2}
+    tree, cts, _ = M.color_from_tissues(INKSCAPE_SEED, expr, tissues, "G")
+    leaf = next(el for el in tree.getroot().iter() if el.get("id") == "leaf")
+    tips = {c.get("data-tooltip") for c in leaf.iter() if c is not leaf}
+    assert tips == {"leaf (mean of 3 cell types)\nAvg expression: 0.3000"}

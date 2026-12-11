@@ -2237,6 +2237,7 @@ def local_tissues(svg_file, labels, xml=None, mapping=None):
                 if _tag(el) == "g" and el.get("id") and not any(d.get("id") in named for d in el.iter()):
                     problems.append(f'Group "{el.get("id")}" matches no label.')
     known = set(labels)
+    problems += _grey_outside_samples(root, tissues, known)
     for t in tissues:
         if t["id"] not in ids:
             problems.append(f'No element in the drawing has the id "{t["id"]}".')
@@ -2248,6 +2249,35 @@ def local_tissues(svg_file, labels, xml=None, mapping=None):
     if unshown:
         problems.append("Labels no group shows: " + ", ".join(unshown) + ".")
     return tissues, problems
+
+
+def _grey_outside_samples(root, tissues, labels):
+    """Report groups that look like cell types but that nothing colours: a <g>
+    outside #samples whose own shapes are the placeholder grey #E6E6E6 (by
+    their style, fill attribute or an ancestor's), as an imported drawing's
+    groups are. Without a #samples layer every group is matched already."""
+    if not any(el.get("id") == "samples" for el in root.iter()):
+        return []
+    coloured = {t["id"] for t in tissues if set(t["samples"]) & labels}
+    found = []
+
+    def own_fill(el):
+        m = re.search(r"fill\s*:\s*([^;]+)", el.get("style", ""))
+        return (m.group(1) if m else el.get("fill") or "").strip().lower()
+
+    def walk(el, fill, inside, covered):
+        fill = own_fill(el) or fill
+        inside = inside or el.get("id") == "samples"
+        covered = covered or el.get("id") in coloured
+        if (_tag(el) == "g" and el.get("id") and not inside and not covered
+                and any(_tag(c) in _SHAPE_TAGS and (own_fill(c) or fill) == "#e6e6e6" for c in el)):
+            found.append(f'Group "{el.get("id")}" looks like a cell type but sits outside the '
+                         "samples layer (an imported drawing?).")
+        for c in el:
+            walk(c, fill, inside, covered)
+
+    walk(root, "", False, False)
+    return found
 
 
 def color_from_tissues(svg_file, expression_dict, tissues, gene_name=None, opacity=1.0,
