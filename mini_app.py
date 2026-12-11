@@ -622,6 +622,12 @@ def _add_underscore_id_aliases(*expr_dicts):
 # ──────────────────────────────────────────────────────────────────────────────
 
 
+# Relative mode works on differences of mean ln(1 + CP10K): natural-log fold
+# changes. Legends and tooltips show them as log2 fold changes (divided by
+# ln 2); the colours are unaffected.
+_LN2 = math.log(2)
+
+
 def expression_to_color(value, max_val, scheme="yellow_to_red", ratio=None):
     if scheme == "yellow_to_red":
         minColor = {"red": 255, "green": 255, "blue": 0}
@@ -1034,7 +1040,7 @@ def add_relative_legend_labeled(root, gene_name, log2_max, control_label, n_boxe
     hy += header_fs + 4
     g.append(txt(x0, hy, f"vs {control_label} Control"))
     hy += font_size + 4
-    g.append(txt(x0, hy, "Log fold-change"))
+    g.append(txt(x0, hy, "log\u2082 fold change"))
 
     boxes_y0 = y0 + header_h
 
@@ -1059,7 +1065,7 @@ def add_relative_legend_labeled(root, gene_name, log2_max, control_label, n_boxe
 
         if i == 0:
             g.append(
-                txt(x0 + box_w + tick_gap, by + 4, f"+{log2_max:.2f}", fs=font_size - 1)
+                txt(x0 + box_w + tick_gap, by + 4, f"+{log2_max / _LN2:.2f}", fs=font_size - 1)
             )
         elif i == n_boxes:
             g.append(txt(x0 + box_w + tick_gap, by + 4, "0.00", fs=font_size - 1))
@@ -1068,7 +1074,7 @@ def add_relative_legend_labeled(root, gene_name, log2_max, control_label, n_boxe
                 txt(
                     x0 + box_w + tick_gap,
                     by + box_h,
-                    f"-{log2_max:.2f}",
+                    f"-{log2_max / _LN2:.2f}",
                     fs=font_size - 1,
                 )
             )
@@ -1647,7 +1653,7 @@ def color_svg(
                         tip = (
                             f"{key}\nAvg expression: {v:.4f}\n"
                             f"WW expression: {ctrl_val:.4f}\n"
-                            f"Log fold-change: {log2_r:.4f}"
+                            f"log\u2082 fold change: {log2_r / _LN2:.4f}"
                         )
                     except (ValueError, ZeroDivisionError):
                         tip = f"{key}\nAvg expression: {v:.4f}"
@@ -1855,7 +1861,7 @@ def color_svg(
                     color = expression_to_color_relative(v, w0_val, log2_max)
                     try:
                         log2_r = v - w0_val
-                        tip = f"{key}\nAvg expression: {v:.4f}\nW0 expression: {w0_val:.4f}\nLog fold-change: {log2_r:.4f}"
+                        tip = f"{key}\nAvg expression: {v:.4f}\nW0 expression: {w0_val:.4f}\nlog\u2082 fold change: {log2_r / _LN2:.4f}"
                     except (ValueError, ZeroDivisionError):
                         tip = f"{key}\nAvg expression: {v:.4f}"
                 else:
@@ -1892,7 +1898,7 @@ def color_svg(
                             f"Phloem Parenchyma: {pp_raw:.4f}\n"
                             f"Phloem Companion: {pc_raw:.4f}\n"
                             f"Avg expression: {avg_raw:.4f}\n"
-                            f"Log fold-change: {log2_r:.4f}"
+                            f"log\u2082 fold change: {log2_r / _LN2:.4f}"
                         )
                     except (ValueError, ZeroDivisionError):
                         tip = f"{c}_Phloem (averaged)\nAvg expression: {avg_raw:.4f}"
@@ -1942,7 +1948,7 @@ def color_svg(
                 if ctrl_val is not None:
                     try:
                         log2_r = v - ctrl_val
-                        tip = f"{el_id}\nAvg expression: {v:.4f}\ncol0 expression: {ctrl_val:.4f}\nLog fold-change: {log2_r:.4f}"
+                        tip = f"{el_id}\nAvg expression: {v:.4f}\ncol0 expression: {ctrl_val:.4f}\nlog\u2082 fold change: {log2_r / _LN2:.4f}"
                     except (ValueError, ZeroDivisionError):
                         tip = f"{el_id}\nAvg expression: {v:.4f}"
                 else:
@@ -2012,7 +2018,7 @@ def color_svg(
                 tip = (
                     f"{el_id}\nAvg expression: {v:.4f}\n"
                     f"Mean control (CTRL): {median_ctrl:.4f}\n"
-                    f"Log fold-change: {log2_r:.4f}"
+                    f"log\u2082 fold change: {log2_r / _LN2:.4f}"
                 )
             else:
                 color = get_color(el_id)
@@ -2067,7 +2073,7 @@ def color_svg(
                 tip = (
                     f"{ct_label}\nAvg expression: {v:.4f}\n"
                     f"Mean control (CTRL): {median_ctrl:.4f}\n"
-                    f"Log fold-change: {log2_r:.4f}"
+                    f"log\u2082 fold change: {log2_r / _LN2:.4f}"
                 )
             else:
                 color = get_color(el_id)
@@ -2337,7 +2343,7 @@ def color_from_tissues(svg_file, expression_dict, tissues, gene_name=None, opaci
             ctrl_line = (f'Control ({", ".join(t["controls"])})' if has
                          else "Mean control (CTRL)")
             tip = (f"{head}\nAvg expression: {v:.4f}\n{ctrl_line}: {ctrl:.4f}\n"
-                   f"Log fold-change: {v - ctrl:.4f}")
+                   f"log\u2082 fold change: {(v - ctrl) / _LN2:.4f}")
         else:
             color = expression_to_color(v, colour_ceiling, "yellow_to_red")
             tip = f"{head}\nAvg expression: {v:.4f}"
@@ -3113,8 +3119,7 @@ def build_violin_div(umap_df, gene_name, groups=None):
     Handles zero-inflated scRNA-seq data by:
       - Using bandwidth > 0 so the KDE doesn't collapse to a line
       - Showing the % of expressing cells in hover annotations
-      - Providing interactive buttons to toggle between all cells,
-        expressing-only view, and log-scale
+      - Providing interactive buttons to toggle the point display
 
     Parameters
     ----------
@@ -3294,7 +3299,7 @@ def build_violin_div(umap_df, gene_name, groups=None):
             ),
             font=dict(size=15),
         ),
-        yaxis_title="Expression",
+        yaxis_title="ln(1 + CP10K)",
         xaxis_title="Cell Type",
         template="plotly_white",
         showlegend=False,
@@ -3303,7 +3308,7 @@ def build_violin_div(umap_df, gene_name, groups=None):
         xaxis=dict(tickangle=-45),
         violinmode="group",
         annotations=annotations,
-        # Toggle buttons for log scale and point display
+        # Toggle buttons for point display
         updatemenus=[
             # Points toggle
             dict(
@@ -3326,26 +3331,6 @@ def build_violin_div(umap_df, gene_name, groups=None):
                         args=[{"points": "all", "jitter": 0.4, "pointpos": 0}],
                     ),
                     dict(label="No Points", method="restyle", args=[{"points": False}]),
-                ],
-                font=dict(size=11),
-                pad=dict(r=5, t=0),
-            ),
-            # Log-scale toggle
-            dict(
-                type="buttons",
-                direction="left",
-                x=0.0,
-                xanchor="left",
-                y=1.15,
-                yanchor="top",
-                showactive=True,
-                buttons=[
-                    dict(
-                        label="Linear",
-                        method="relayout",
-                        args=[{"yaxis.type": "linear"}],
-                    ),
-                    dict(label="Log", method="relayout", args=[{"yaxis.type": "log"}]),
                 ],
                 font=dict(size=11),
                 pad=dict(r=5, t=0),

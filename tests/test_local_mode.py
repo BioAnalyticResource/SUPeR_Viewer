@@ -136,7 +136,8 @@ def test_xml_with_group_control(tmp_path):
     tree, cts, _ = M.color_from_tissues(svg, expr, tissues, "G", relative=True)
     d0 = next(el for el in tree.getroot().iter() if el.get("data-celltype") == "D0 guard cell")
     assert d0.get("fill") == "#ff0000"  # +1.0, the largest difference
-    assert "Control (W0_Guard cell): 0.5000\nLog fold-change: 1.0000" in d0.get("data-tooltip")
+    # +1.0 in ln(1 + CP10K) is a log2 fold change of 1 / ln 2
+    assert "Control (W0_Guard cell): 0.5000\nlog\u2082 fold change: 1.4427" in d0.get("data-tooltip")
     assert "W0_Guard cell" in legend(tree)[-1] or any("W0_Guard cell" in t for t in legend(tree))
 
 
