@@ -2148,6 +2148,10 @@ def color_svg(
 
 LOCAL_KEY = "local"
 _LOCAL = {}  # local mode's popup text for build_html
+# Where the page loads plotly.js from. None: the CDN, as on the server. Local
+# mode serves the copy bundled with the plotly package, so the page works
+# offline.
+_PLOTLY_SRC = None
 _SHAPE_TAGS = ("path", "circle", "rect", "ellipse", "polygon")
 
 
@@ -3067,7 +3071,7 @@ def build_umap_div(
         margin=dict(t=60, b=40, l=40, r=40),
     )
 
-    return fig.to_html(full_html=False, include_plotlyjs="cdn", div_id="umap-plot")
+    return fig.to_html(full_html=False, include_plotlyjs=_PLOTLY_SRC or "cdn", div_id="umap-plot")
 
 
 def build_violin_div(umap_df, gene_name, groups=None):
@@ -3672,7 +3676,7 @@ def build_html(
         plotly_cdn = ""
         if not umap_div:
             plotly_cdn = (
-                '<script src="https://cdn.plot.ly/plotly-latest.min.js"></script>'
+                f'<script src="{_PLOTLY_SRC or "https://cdn.plot.ly/plotly-latest.min.js"}"></script>'
             )
         violin_section = f"""
             {plotly_cdn}
@@ -4856,10 +4860,19 @@ def _run_data_mode(parser, args):
             yaml.safe_dump(out, f, sort_keys=False, allow_unicode=True)
         print(f"  saved options to {args.save_config}")
 
-    from flask import Flask, request as req
+    from flask import Flask, request as req, send_file
+    import plotly
+
+    global _PLOTLY_SRC
+    plotly_js = os.path.join(os.path.dirname(plotly.__file__), "package_data", "plotly.min.js")
+    _PLOTLY_SRC = "/plotly.min.js"
 
     app = Flask(__name__)
     col_key = data.celltype
+
+    @app.route("/plotly.min.js")
+    def plotly_bundle():
+        return send_file(plotly_js, mimetype="application/javascript", max_age=86400)
 
     @app.route("/")
     def viewer():
@@ -4890,7 +4903,8 @@ def _run_data_mode(parser, args):
 
     url = f"http://localhost:{args.port}/"
     print(f"\n  Ready in {time.perf_counter() - started:.1f} s: {url}")
-    print("  The data stays on this machine; the page loads plotly.js from its CDN.")
+    print("  The data stays on this machine; the page loads nothing from elsewhere "
+          "(plotly.js comes from the installed plotly package).")
     print("  Ctrl+C to stop.\n")
     if not args.no_browser:
         import threading

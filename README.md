@@ -11,7 +11,7 @@ Local mode serves the same page for your own data, on your own machine, with no 
 uv run mini_app.py --data my_data.h5ad --svg my_drawing.svg --celltype CellType
 ```
 
-This opens http://localhost:8080 with the gene box, eFP, UMAP and violin. Stop it with Ctrl+C. The data never leaves your computer; the page loads only plotly.js from its CDN.
+This opens http://localhost:8080 with the gene box, eFP, UMAP and violin. Stop it with Ctrl+C. The data never leaves your computer, and the page works offline: it loads plotly.js from the copy installed with the plotly package.
 
 - **Data.** `--data` is an `.h5ad`, or the folder that the RDS walkthrough script `rds_tutorial.R` writes from a Seurat RDS. The matrix is chosen by its values: raw counts become ln(1 + CP10K) (library size from an obs column such as `nCount_RNA` or `total_counts` if there is one, else each cell's total), a matrix that is already ln(1 + CP10K) is used as it is, and a scaled or SCT matrix stops with a message. `--matrix X`, `--matrix layer:NAME` or `--matrix raw` overrides the choice.
 - **Cell types.** `--celltype` names the obs column with the cell-type labels. Without it, the command lists the likely columns and stops.

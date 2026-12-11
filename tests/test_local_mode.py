@@ -140,6 +140,17 @@ def test_xml_with_group_control(tmp_path):
     assert "W0_Guard cell" in legend(tree)[-1] or any("W0_Guard cell" in t for t in legend(tree))
 
 
+@pytest.mark.parametrize("src,expect", [(None, "https://cdn.plot.ly/plotly-latest.min.js"),
+                                         ("/plotly.min.js", "/plotly.min.js")])
+def test_plotly_source_for_violin_without_umap(monkeypatch, src, expect):
+    """With no UMAP the page loads plotly.js itself for the violin: from the
+    CDN in API mode, from the local route in local mode."""
+    monkeypatch.setattr(M, "_PLOTLY_SRC", src)
+    page = M.build_html("<svg/>", None, "AT1G04270", "at_flower_lee", "CellType", violin_div="<div></div>")
+    assert f'<script src="{expect}"></script>' in page
+    assert page.count("<script src=") == 1
+
+
 def test_mapping_bad_lines_and_unknown_ids(tmp_path):
     svg = tmp_path / "s.svg"
     svg.write_text(SMALL)
