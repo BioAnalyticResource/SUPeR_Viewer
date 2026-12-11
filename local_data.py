@@ -11,8 +11,13 @@ once as CSC; a larger one stays on disk and is read one gene's column at a
 time, so a large file starts without loading it. (anndata's backed mode loads
 a whole CSR matrix to take one column, so it isn't used for that.)
 
-Values are float64 throughout. The BAR API's value_std differs from these in
-the fifth decimal because generate_pseudobulk_dumps.py stores it as float32.
+Values are float64 throughout. The BAR API's value_std differs because
+generate_pseudobulk_dumps.py computes it in float32: it does
+chunk = X[:, g:g+500].toarray().astype(np.float32), then sub.std(axis=0) on that
+C-contiguous array, so numpy's two-pass std sums down the cells in float32 and
+the error grows with the number of cells (~2e-4 for Mean_CTRL at 54k cells),
+while means stay within ~5e-6. Reproducing that for the seed file gives the
+API's value_std to its six significant figures (AT1G14350, AT3G15510).
 
 The UMAP shows the same stratified sample of cells as the API
 (generate_umap_dumps.py: max_cells=10000, seed 42); pseudobulk uses every cell.
@@ -452,8 +457,9 @@ class LocalData:
         labelled = self.codes >= 0
         c, xl = self.codes[labelled], x[labelled]
         n = np.bincount(c, minlength=len(self.labels))
-        # float64, population SD (ddof=0). The API's value_std is float32
-        # (generate_pseudobulk_dumps.py), so it differs here around 1e-5.
+        # float64, population SD (ddof=0). The API's value_std was summed in
+        # float32 over 500-gene chunks (see the module docstring), so it differs
+        # by up to ~2e-4 for Mean_CTRL on 54k cells.
         with np.errstate(invalid="ignore", divide="ignore"):
             mean = np.bincount(c, xl, minlength=len(self.labels)) / n
             sd = np.sqrt(np.bincount(c, (xl - mean[c]) ** 2, minlength=len(self.labels)) / n)

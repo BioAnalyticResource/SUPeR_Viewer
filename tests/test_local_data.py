@@ -43,7 +43,8 @@ def test_flower_matches_api(flower, gene):
     assert {r["name"] for r in rows} == set(g.mean)
     for r in rows:
         assert g.mean[r["name"]] == pytest.approx(float(r["value"]), abs=1e-4)
-        assert g.sd[r["name"]] == pytest.approx(float(r["value_std"]), abs=1e-4)
+        # The API's SD is float32-summed (see local_data.py): looser tolerance.
+        assert g.sd[r["name"]] == pytest.approx(float(r["value_std"]), abs=5e-4)
     assert g.n["Mean_CTRL"] == 11888
 
 
