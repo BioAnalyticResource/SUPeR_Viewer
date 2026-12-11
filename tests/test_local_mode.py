@@ -160,3 +160,18 @@ def test_mapping_bad_lines_and_unknown_ids(tmp_path):
     assert "Mapping line 2 is not 'group, label': no comma here" in problems
     assert 'No element in the drawing has the id "not_in_drawing".' in problems
     assert [t["id"] for t in tissues] == ["W0_Guard_cell", "not_in_drawing", "D0_Guard_cell"]
+
+
+def test_demo_download_checks_sha256(tmp_path, monkeypatch):
+    """--demo's download, from a file:// URL: kept when the sha256 matches,
+    deleted when it doesn't."""
+    src = FIXTURES / "at_flower_lee_6genes.h5ad"
+    dest = tmp_path / "data" / "demo.h5ad"
+    monkeypatch.setattr(M, "_DEMO_URL", src.as_uri())
+    monkeypatch.setattr(M, "_DEMO_FILE", str(dest))
+    monkeypatch.setattr(M, "_DEMO_SHA256", "0" * 64)
+    assert "not " + "0" * 64 in M._fetch_demo()
+    assert not dest.exists() and not (tmp_path / "data" / "demo.h5ad.part").exists()
+    monkeypatch.setattr(M, "_DEMO_SHA256", M._sha256(src))
+    assert M._fetch_demo() is None and dest.read_bytes() == src.read_bytes()
+    assert M._fetch_demo() is None  # already there: no download

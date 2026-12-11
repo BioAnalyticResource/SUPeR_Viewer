@@ -27,10 +27,10 @@ uv run mini_app.py --data my_data.h5ad --svg my_drawing.svg --celltype CellType 
 uv run mini_app.py --config my_data.yaml
 ```
 
-For example, with the Lee 2025 flower file in `data/`:
+To try it on the Lee 2025 flower data, `--demo` downloads `at_flower_lee.h5ad` (19 MB) from this repository's `demo-data-v1` release into `data/`, checks its sha256 and shows it with `svg_templates/lee_2025_at_flower.svg`:
 
 ```bash
-uv run mini_app.py --data data/at_flower_lee.h5ad --svg svg_templates/lee_2025_at_flower.svg --celltype CellType
+uv run mini_app.py --demo
 ```
 
 ## Run it locally

@@ -4591,12 +4591,15 @@ def main():
                         help="var column with AGI ids when var_names are symbols (TAIR_ID and gene_id are found anyway)")
         lm.add_argument("--about", metavar="FILE", help="text for the Citation and Experiment Information popup")
         lm.add_argument("--no-browser", action="store_true", help="don't open a browser")
+        lm.add_argument("--demo", action="store_true",
+                        help="the Lee 2025 flower demo: downloads at_flower_lee.h5ad into data/ "
+                             "(checking its sha256) and shows it with its drawing")
         lm.add_argument("--save-config", metavar="FILE", help="write the options used to a YAML file")
         lm.add_argument("--config", metavar="FILE",
                         help="read options from a YAML file; flags on the command line override it")
         args = parser.parse_args()
 
-        if args.data or args.config:
+        if args.data or args.config or args.demo:
             _run_data_mode(parser, args)
         elif args.local:
             # ── Local server mode — interactive, like bardev ─────────────
@@ -4754,12 +4757,57 @@ _CONFIG_KEYS = {
 }
 _CONFIG_PATHS = ("data", "svg", "efp_xml", "mapping", "about")
 _LOCAL_NO_GENE_MESSAGE = "This gene is not in the data file."
+# --demo: the flower file, published as a GitHub Release asset
+_DEMO_URL = ("https://github.com/BioAnalyticResource/SUPeR_Viewer/releases/download/"
+             "demo-data-v1/at_flower_lee.h5ad")
+_DEMO_SHA256 = "53c4289f5d4a09c0bb1a7b558b75ce9f62902de4a79879bc346aead40c398674"
+_DEMO_FILE = os.path.join(_SCRIPT_DIR, "data", "at_flower_lee.h5ad")
 _LOCAL_ERROR_MESSAGE = "Something went wrong with this gene; the console has the details."
+
+
+def _sha256(path):
+    import hashlib
+
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _fetch_demo():
+    """Download the demo file into data/ unless it is already there, and check
+    its sha256. Returns an error message, or None."""
+    if os.path.exists(_DEMO_FILE):
+        if _sha256(_DEMO_FILE) == _DEMO_SHA256:
+            print(f"  demo file: {_DEMO_FILE} (checksum OK)")
+            return None
+        return (f"{_DEMO_FILE} exists but its sha256 isn't the demo file's. "
+                "Move it away and run --demo again.")
+    import urllib.request
+
+    os.makedirs(os.path.dirname(_DEMO_FILE), exist_ok=True)
+    part = _DEMO_FILE + ".part"
+    print(f"  downloading the demo file (about 19 MB) from\n  {_DEMO_URL}")
+    try:
+        urllib.request.urlretrieve(_DEMO_URL, part)
+    except OSError as e:
+        if os.path.exists(part):
+            os.remove(part)
+        return f"Can't download the demo file ({e})."
+    got = _sha256(part)
+    if got != _DEMO_SHA256:
+        os.remove(part)
+        return f"The downloaded demo file has sha256 {got}, not {_DEMO_SHA256}; it was deleted."
+    os.replace(part, _DEMO_FILE)
+    print(f"  saved {_DEMO_FILE} (checksum OK)")
+    return None
 
 
 def _run_data_mode(parser, args):
     """mini_app.py --data PATH --svg PATH [options]: read the file with
     local_data.py and serve SUPeR's page for it on the --local server."""
+    global DATASETS, DATASET_TISSUES, DATASET_COLUMNS, DATASET_DEFAULT_GENES, DATASET_MARKER_GENES
     import time
     import html as _html
 
@@ -4768,6 +4816,17 @@ def _run_data_mode(parser, args):
     def stop(msg):
         print(msg, file=sys.stderr)
         sys.exit(2)
+
+    if args.demo:  # the flower dataset; flags and --config override these
+        parser.set_defaults(
+            data=_DEMO_FILE,
+            svg=os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_flower.svg"),
+            celltype="CellType",
+            title="Arabidopsis Flower (Lee et al., 2025) — demo",
+            first_gene=DATASET_DEFAULT_GENES["at_flower_lee"],
+            markers=",".join(m["gene"] for m in DATASET_MARKER_GENES["at_flower_lee"]),
+        )
+        args = parser.parse_args()
 
     if args.config:
         import yaml
@@ -4789,6 +4848,8 @@ def _run_data_mode(parser, args):
         parser.set_defaults(**{_CONFIG_KEYS[k]: v for k, v in cfg.items()})
         args = parser.parse_args()  # flags on the command line override the file
 
+    if args.demo and os.path.abspath(args.data) == _DEMO_FILE and (err := _fetch_demo()):
+        stop(err)
     if not args.data:
         stop("--data is required: an .h5ad, or a folder written by rds_tutorial.R.")
     if not args.svg:
@@ -4840,7 +4901,6 @@ def _run_data_mode(parser, args):
                 print(f"  --markers: {g.strip()} is not in the file; left out.")
 
     # One local entry in the tables build_html reads.
-    global DATASETS, DATASET_TISSUES, DATASET_COLUMNS, DATASET_DEFAULT_GENES, DATASET_MARKER_GENES
     title = args.title or os.path.basename(os.path.normpath(args.data))
     DATASETS = {LOCAL_KEY: {"label": _html.escape(title), "svg": args.svg, "opacity": 1.0}}
     DATASET_TISSUES = {"Local data": {LOCAL_KEY: _html.escape(title)}}
