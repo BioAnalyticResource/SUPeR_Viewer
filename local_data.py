@@ -1,6 +1,6 @@
 """Read a submitter's own single-cell data for SUPeR's local mode.
 
-DATA is an .h5ad, or the folder rds_tutorial.R writes from a Seurat RDS. For
+DATA is an .h5ad, or the folder export_rds.R writes from a Seurat RDS. For
 one gene it gives what the BAR API's expression rows hold: the mean and
 population SD of ln(1 + CP10K) per cell-type label over all cells, zeros
 included, with n; and Mean_CTRL, the same over every cell whatever its type.
@@ -246,15 +246,31 @@ def rank_celltype_columns(obs):
     return pd.DataFrame(rows).sort_values(["score", "levels"], ascending=[False, True]).reset_index(drop=True)
 
 
+def _refuse_rds(p):
+    """An .rds can't be read from Python: say how to export it."""
+    if p.is_file() and p.suffix.lower() == ".rds":
+        script = Path(__file__).with_name("export_rds.R")
+        try:
+            script = script.relative_to(Path.cwd())
+        except ValueError:
+            pass
+        out = p.with_name(p.stem + "_export")
+        raise LocalDataError(f"{p.name} is an R data file, which Python can't read. Export it once with R "
+                             f"(needs Seurat 5), then use the folder:\n"
+                             f"  Rscript {script} {p} {out}\n"
+                             f"  uv run mini_app.py --data {out} --labels")
+
+
 def read_obs(path):
-    """Only the cell table (obs) of an .h5ad or an rds_tutorial.R export
-    folder, without touching the matrix."""
+    """Only the cell table (obs) of an .h5ad or an export_rds.R folder,
+    without touching the matrix."""
     p = Path(path)
     if not p.exists():
         raise LocalDataError(f"{p} does not exist.")
+    _refuse_rds(p)
     if p.is_dir():
         if not (p / "obs.csv").exists():
-            raise LocalDataError(f"{p} is not an rds_tutorial.R export folder (missing obs.csv).")
+            raise LocalDataError(f"{p} is not an export_rds.R folder (missing obs.csv).")
         return pd.read_csv(p / "obs.csv", index_col=0)
     try:
         with h5py.File(p, "r") as f:
@@ -298,6 +314,7 @@ class LocalData:
         self.path = Path(path)
         if not self.path.exists():
             raise LocalDataError(f"{self.path} does not exist.")
+        _refuse_rds(self.path)
         self._file = None
         self.notes = []
         if self.path.is_dir():
@@ -369,11 +386,11 @@ class LocalData:
         return obs, obsm, cands
 
     def _open_rds_export(self, d):
-        """The folder rds_tutorial.R writes. Seurat stores genes x cells, so
+        """The folder export_rds.R writes. Seurat stores genes x cells, so
         each matrix is transposed. Matrix Market can't be read lazily."""
         need = ["features.tsv", "barcodes.tsv", "obs.csv"]
         if missing := [x for x in need if not (d / x).exists()]:
-            raise LocalDataError(f"{d} is not an rds_tutorial.R export folder (missing {', '.join(missing)}).")
+            raise LocalDataError(f"{d} is not an export_rds.R folder (missing {', '.join(missing)}).")
         names = dict(header=None, sep="\t", dtype=str, keep_default_na=False)  # a gene may be "NA"
         genes = pd.read_csv(d / "features.tsv", **names)[0]
         cells = pd.read_csv(d / "barcodes.tsv", **names)[0].to_numpy()

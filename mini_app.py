@@ -4607,10 +4607,10 @@ def main():
         # Local mode: the submitter's own data, on the --local server
         lm = parser.add_argument_group(
             "local mode (--data)",
-            "Serve SUPeR's page for your own h5ad (or rds_tutorial.R export folder) "
+            "Serve SUPeR's page for your own h5ad (or a folder export_rds.R wrote from a Seurat RDS) "
             "and drawing, with no BAR API.",
         )
-        lm.add_argument("--data", metavar="PATH", help="an .h5ad, or a folder written by rds_tutorial.R")
+        lm.add_argument("--data", metavar="PATH", help="an .h5ad, or a folder export_rds.R wrote from a Seurat .rds")
         lm.add_argument("--svg", metavar="PATH", help="the drawing to colour")
         lm.add_argument("--celltype", metavar="COLUMN",
                         help="obs column with the cell-type labels (without it, lists the candidates)")
@@ -4963,7 +4963,7 @@ def _run_data_mode(parser, args):
         stop(f"The demo file {_DEMO_FILE} is missing. It ships with the repository; "
              "a partial or shallow clone may have left it out.")
     if not args.data:
-        stop("--data is required: an .h5ad, or a folder written by rds_tutorial.R.")
+        stop("--data is required: an .h5ad, or a folder export_rds.R wrote from a Seurat .rds.")
     try:
         import local_data
     except ImportError as e:

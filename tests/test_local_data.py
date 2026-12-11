@@ -216,7 +216,7 @@ def test_umap_frame_uses_sample(tmp_path):
 
 
 def test_rds_export_folder(tmp_path):
-    """The folder rds_tutorial.R writes: genes x cells Matrix Market files."""
+    """The folder export_rds.R writes: genes x cells Matrix Market files."""
     d = tmp_path / "export"
     d.mkdir()
     cells = [f"c{i}" for i in range(500)]
@@ -234,3 +234,26 @@ def test_rds_export_folder(tmp_path):
 def test_missing_path():
     with pytest.raises(L.LocalDataError, match="does not exist"):
         L.LocalData("no/such/file.h5ad")
+
+
+def test_rds_file_says_how_to_export(tmp_path):
+    rds = tmp_path / "my_object.rds"
+    rds.write_bytes(b"X\n")
+    for read in (L.read_obs, lambda p: L.LocalData(p, celltype="x")):
+        with pytest.raises(L.LocalDataError) as e:
+            read(rds)
+        msg = str(e.value)
+        assert "my_object.rds is an R data file, which Python can't read" in msg
+        assert f"export_rds.R {rds} {tmp_path / 'my_object_export'}" in msg
+
+
+def test_export_rds_script_ships_and_parses():
+    import shutil
+    import subprocess
+
+    script = Path(__file__).parent.parent / "export_rds.R"
+    assert script.exists()
+    if not shutil.which("Rscript"):
+        pytest.skip("R isn't installed")
+    r = subprocess.run(["Rscript", "-e", f'invisible(parse("{script}"))'], capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr

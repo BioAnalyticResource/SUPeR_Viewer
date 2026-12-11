@@ -326,7 +326,7 @@ def test_labels_lists_cell_types_and_group_ids():
 
 
 def test_labels_rds_export_every_column_and_clashes(tmp_path):
-    """An rds_tutorial.R folder; no --celltype lists every label column, in
+    """An export_rds.R folder; no --celltype lists every label column, in
     natural order; labels that sanitise to one id are flagged."""
     import subprocess
     import sys
