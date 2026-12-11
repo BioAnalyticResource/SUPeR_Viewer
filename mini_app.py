@@ -3639,8 +3639,20 @@ def build_html(
         if active_ds_key == LOCAL_KEY
         else f'We retrieved the data information from this dataset: <a href="{pub_link}">{pub_link}</a>'
     )
-    # Local mode has its own sample and no CELLxGENE copy of the file.
-    cellxgene_div = "" if active_ds_key == LOCAL_KEY else f"""
+    # Local mode has no CELLxGENE copy of the file; it states its own sample.
+    if active_ds_key == LOCAL_KEY:
+        shown, total = _LOCAL.get("umap_cells", 0), _LOCAL.get("n_cells", 0)
+        sample = (
+            f"This UMAP is subsampled to n={shown:,} of {total:,} cells, as on the BAR"
+            if _LOCAL.get("sampled")
+            else f"This UMAP shows {shown:,} cells"
+        )
+        cellxgene_div = f"""
+                <div id="cellxgene_link">
+                    {sample}. The eFP values and the means in the menu use every cell.
+                </div>"""
+    else:
+        cellxgene_div = f"""
                 <div id="cellxgene_link">
                     This UMAP is subsampled to n=10000 cells, for the full UMAP with all points from the original
                     h5ad dataset, please go to the <a href="{cellxgene_link}">BAR’s CELLxGENE data portal</a>.
@@ -4835,6 +4847,10 @@ def _run_data_mode(parser, args):
     DATASET_COLUMNS = {LOCAL_KEY: {data.celltype: "cell type"}}
     DATASET_DEFAULT_GENES = {LOCAL_KEY: first}
     DATASET_MARKER_GENES = {LOCAL_KEY: [{"gene": g, "label": g} for g in markers]}
+    if data.umap is not None:
+        _LOCAL["umap_cells"] = len(data.umap_frame(data.gene(first)))
+        _LOCAL["n_cells"] = data.n_cells
+        _LOCAL["sampled"] = len(data.umap_cells) < data.n_cells
     if args.about:
         with open(args.about, encoding="utf-8") as f:
             paras = [p.strip() for p in f.read().split("\n\n") if p.strip()]
