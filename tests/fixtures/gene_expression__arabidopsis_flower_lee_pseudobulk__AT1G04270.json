@@ -1,0 +1,61 @@
+{
+ "data": {
+  "data": [
+   {
+    "name": "Unknown",
+    "value": "0.328799",
+    "value_std": "0.88744"
+   },
+   {
+    "name": "Tapetum",
+    "value": "0.0970467",
+    "value_std": "0.475325"
+   },
+   {
+    "name": "Gynoecium and developing ovule",
+    "value": "0.586408",
+    "value_std": "0.944517"
+   },
+   {
+    "name": "Anther",
+    "value": "0.324832",
+    "value_std": "0.800189"
+   },
+   {
+    "name": "Epidermal",
+    "value": "0.653216",
+    "value_std": "1.10538"
+   },
+   {
+    "name": "Male meiocyte",
+    "value": "0.102034",
+    "value_std": "0.453854"
+   },
+   {
+    "name": "Pollen",
+    "value": "0.216842",
+    "value_std": "0.68455"
+   },
+   {
+    "name": "Vascular",
+    "value": "0.435096",
+    "value_std": "0.900394"
+   },
+   {
+    "name": "Developing ovule",
+    "value": "0.176403",
+    "value_std": "0.599798"
+   },
+   {
+    "name": "Mean_CTRL",
+    "value": "0.323155",
+    "value_std": "0.849647"
+   }
+  ],
+  "database": "arabidopsis_flower_lee_pseudobulk",
+  "gene_id": "AT1G04270",
+  "probset_id": "AT1G04270",
+  "record_count": 10
+ },
+ "wasSuccessful": true
+}

@@ -1,4 +1,21 @@
 #!/home/dev/sc-eFP_Browser_venv/bin/python3
+# /// script
+# requires-python = ">=3.13"
+# dependencies = [
+#     # requirements.txt (the server's venv)
+#     "numpy==2.4.2",
+#     "pandas==2.3.3",
+#     "plotly==6.6.0",
+#     "requests==2.34.2",
+#     # --local and --data (requirements-local.txt pins the same packages)
+#     "flask==3.1.3",
+#     # --data only (local_data.py)
+#     "anndata==0.14.0",
+#     "h5py==3.16.0",
+#     "scipy==1.18.1",
+#     "pyyaml==6.0.4",
+# ]
+# ///
 """
 eFP Viewer — CGI Script
 ========================
@@ -2120,6 +2137,255 @@ def color_svg(
 
 
 # ──────────────────────────────────────────────────────────────────────────────
+# Generic colouring (local mode, --data)
+# ──────────────────────────────────────────────────────────────────────────────
+# One path for any drawing. A tissue names an SVG id and the samples
+# (pseudobulk names) behind it, as an eFP XML's <tissue> does. The tissues
+# come from --xml, from --mapping, or from the #samples groups whose id is a
+# label sanitised. Matching is exact: a near-miss name stays grey and is
+# reported. color_svg()'s per-dataset branches are left as they are for API
+# mode.
+
+LOCAL_KEY = "local"
+_LOCAL = {}  # local mode's popup text for build_html
+# Where the page loads plotly.js from. None: the CDN, as on the server. Local
+# mode serves the copy bundled with the plotly package, so the page works
+# offline.
+_PLOTLY_SRC = None
+_SHAPE_TAGS = ("path", "circle", "rect", "ellipse", "polygon")
+
+
+def _tag(el):
+    return el.tag.rsplit("}", 1)[-1]
+
+
+def sanitise_label(label):
+    """svgcheck's R3 form of a label: every character other than a letter or
+    digit becomes _, case kept."""
+    return re.sub(r"[^A-Za-z0-9]", "_", label)
+
+
+def read_efp_xml(path):
+    """The tissues of an eFP XML: <view><group><control sample/><tissue id
+    name colorKey><sample name/></tissue></group></view>."""
+    tissues = []
+    for group in ET.parse(path).getroot().iter("group"):
+        controls = [c.get("sample") for c in group.findall("control") if c.get("sample")]
+        for t in group.findall("tissue"):
+            tissues.append({
+                "id": t.get("id"),
+                "name": t.get("name") or t.get("id"),
+                "samples": [s.get("name") for s in t.findall("sample") if s.get("name")],
+                "controls": controls,
+            })
+    return tissues
+
+
+def read_mapping(path):
+    """svgcheck's mapping list: 'group, label' or 'group<TAB>label' lines.
+    Returns {group: [labels]} and the lines that aren't pairs."""
+    mapping, bad = {}, []
+    with open(path, encoding="utf-8-sig") as f:
+        for n, line in enumerate(f.read().splitlines(), 1):
+            if not line.strip():
+                continue
+            m = re.match(r"([^,\t]*)[,\t](.*)$", line)
+            if not m or not m.group(1).strip() or not m.group(2).strip():
+                bad.append((n, line))
+                continue
+            labels = mapping.setdefault(m.group(1).strip(), [])
+            if m.group(2).strip() not in labels:
+                labels.append(m.group(2).strip())
+    return mapping, bad
+
+
+def local_tissues(svg_file, labels, xml=None, mapping=None):
+    """The tissues to colour, and the problems to report: groups that match
+    no label, and labels that no group shows."""
+    root = ET.parse(svg_file).getroot()
+    ids = {el.get("id") for el in root.iter() if el.get("id")}
+    problems = []
+    if xml:
+        tissues = read_efp_xml(xml)
+    else:
+        mapped = {}
+        if mapping:
+            mapped, bad = read_mapping(mapping)
+            problems += [f"Mapping line {n} is not 'group, label': {line}" for n, line in bad]
+        tissues = [{"id": gid, "name": labs[0] if len(labs) == 1 else gid, "samples": labs,
+                    "controls": []} for gid, labs in mapped.items()]
+        samples = next((el for el in root.iter() if el.get("id") == "samples"), None)
+        if samples is None:
+            problems.append("The drawing has no #samples layer, so groups are matched anywhere in it.")
+        by_name = {}
+        for lab in labels:
+            by_name.setdefault(sanitise_label(lab), []).append(lab)
+        named = set(mapped)
+        for el in (samples if samples is not None else root).iter():
+            gid = el.get("id")
+            if _tag(el) != "g" or not gid or gid in named or gid == "samples":
+                continue
+            hits = by_name.get(gid, [])
+            if len(hits) == 1:
+                tissues.append({"id": gid, "name": hits[0], "samples": hits, "controls": []})
+                named.add(gid)
+            elif hits:
+                problems.append(f'Group "{gid}" matches several labels ({", ".join(hits)}); '
+                                "pair it with one in a mapping list.")
+        if samples is not None:
+            for el in samples:
+                if _tag(el) == "g" and el.get("id") and not any(d.get("id") in named for d in el.iter()):
+                    problems.append(f'Group "{el.get("id")}" matches no label.')
+    known = set(labels)
+    problems += _grey_outside_samples(root, tissues, known)
+    for t in tissues:
+        if t["id"] not in ids:
+            problems.append(f'No element in the drawing has the id "{t["id"]}".')
+        missing = [s for s in t["samples"] + t["controls"] if s not in known]
+        if missing:
+            problems.append(f'"{t["id"]}" names {", ".join(missing)}, which the data has no label for.')
+    shown = {s for t in tissues if t["id"] in ids for s in t["samples"]}
+    unshown = [lab for lab in labels if lab not in shown]
+    if unshown:
+        problems.append("Labels no group shows: " + ", ".join(unshown) + ".")
+    return tissues, problems
+
+
+def _grey_outside_samples(root, tissues, labels):
+    """Report groups that look like cell types but that nothing colours: a <g>
+    outside #samples whose own shapes are the placeholder grey #E6E6E6 (by
+    their style, fill attribute or an ancestor's), as an imported drawing's
+    groups are. Without a #samples layer every group is matched already."""
+    if not any(el.get("id") == "samples" for el in root.iter()):
+        return []
+    coloured = {t["id"] for t in tissues if set(t["samples"]) & labels}
+    found = []
+
+    def own_fill(el):
+        m = re.search(r"fill\s*:\s*([^;]+)", el.get("style", ""))
+        return (m.group(1) if m else el.get("fill") or "").strip().lower()
+
+    def walk(el, fill, inside, covered):
+        fill = own_fill(el) or fill
+        inside = inside or el.get("id") == "samples"
+        covered = covered or el.get("id") in coloured
+        if (_tag(el) == "g" and el.get("id") and not inside and not covered
+                and any(_tag(c) in _SHAPE_TAGS and (own_fill(c) or fill) == "#e6e6e6" for c in el)):
+            found.append(f'Group "{el.get("id")}" looks like a cell type but sits outside the '
+                         "samples layer (an imported drawing?).")
+        for c in el:
+            walk(c, fill, inside, covered)
+
+    walk(root, "", False, False)
+    return found
+
+
+def color_from_tissues(svg_file, expression_dict, tissues, gene_name=None, opacity=1.0,
+                       relative=False):
+    """Colour each tissue's element, found by id anywhere in the drawing, with
+    the mean of its samples. Same return value as color_svg().
+
+    The arithmetic is v1's (the Lee branch of color_svg): the colour ceiling
+    is the largest coloured value; in relative mode log2_max is the largest
+    |value - control|, where a tissue's control is the mean of its group's
+    <control> samples, or Mean_CTRL, and for Mean_CTRL the zero values are
+    left out of that maximum when any value is above zero."""
+    tree = ET.parse(svg_file)
+    root = tree.getroot()
+    order, by_id = {}, {}
+    for i, el in enumerate(root.iter()):
+        order[el] = i
+        if el.get("id") and el.get("id") not in by_id:
+            by_id[el.get("id")] = el
+
+    mean_ctrl = expression_dict.get("Mean_CTRL")
+    rows = []
+    for t in tissues:
+        el = by_id.get(t["id"])
+        vals = [expression_dict[s] for s in t["samples"] if s in expression_dict]
+        if el is None or not vals:
+            continue
+        cvals = [expression_dict[s] for s in t["controls"] if s in expression_dict]
+        ctrl = sum(cvals) / len(cvals) if cvals else mean_ctrl
+        rows.append((el, t, sum(vals) / len(vals), ctrl, bool(cvals)))
+    rows.sort(key=lambda r: order[r[0]])
+
+    if rows:
+        colour_ceiling = max(r[2] for r in rows)
+    else:
+        rest = [v for k, v in expression_dict.items() if k != "Mean_CTRL"]
+        colour_ceiling = max(rest) if rest else 1.0
+
+    log2_max = 1.0
+    if relative:
+        own = [(v, c) for _, _, v, c, has in rows if has]
+        pooled = [v for _, _, v, _, has in rows if not has]
+        if any(v > 0 for v in pooled):
+            pooled = [v for v in pooled if v > 0]
+        diffs = [abs(v - c) for v, c in own + [(v, mean_ctrl) for v in pooled if v >= 0]
+                 if v is not None and c is not None]
+        log2_max = max(diffs) if diffs else 1.0
+
+    cell_types_seen, umap_labels_by_ct = set(), {}
+    for el, t, v, ctrl, has in rows:
+        n = sum(s in expression_dict for s in t["samples"])
+        head = t["name"] if n == 1 else f'{t["name"]} (mean of {n} cell types)'
+        if relative:
+            if ctrl is None:
+                continue
+            color = expression_to_color_relative(v, ctrl, log2_max)
+            ctrl_line = (f'Control ({", ".join(t["controls"])})' if has
+                         else "Mean control (CTRL)")
+            tip = (f"{head}\nAvg expression: {v:.4f}\n{ctrl_line}: {ctrl:.4f}\n"
+                   f"Log fold-change: {v - ctrl:.4f}")
+        else:
+            color = expression_to_color(v, colour_ceiling, "yellow_to_red")
+            tip = f"{head}\nAvg expression: {v:.4f}"
+        umap_label = "|".join(s for s in t["samples"] if s in expression_dict)
+        cell_types_seen.add(t["name"])
+        umap_labels_by_ct.setdefault(t["name"], set()).update(umap_label.split("|"))
+
+        if _tag(el) in _SHAPE_TAGS:
+            targets = [el]
+        else:
+            if el.get("fill", "").lower() == "none":
+                el.attrib.pop("fill")
+            targets = [c for c in el.iter() if c is not el and _tag(c) in _SHAPE_TAGS]
+        for c in targets:
+            _set_fill(c, color, opacity)
+            for child in list(c):
+                if _tag(child) == "title":
+                    c.remove(child)
+            c.set("data-tooltip", tip)
+            c.set("class", (c.get("class", "") + " hoverable").strip())
+            c.set("data-umap-celltype", umap_label)
+            c.set("data-celltype", t["name"])
+
+    if gene_name:
+        add_gene_title(root, gene_name)
+    if relative:
+        names = {", ".join(t["controls"]) if has else "Mean CTRL" for _, t, _, _, has in rows}
+        add_relative_legend_labeled(root, gene_name or "Expression", log2_max,
+                                    control_label=names.pop() if len(names) == 1 else "control")
+    else:
+        add_legend(root, gene_name or "Expression", colour_ceiling)
+    return tree, sorted(cell_types_seen), umap_labels_by_ct
+
+
+def _set_fill(elem, color, opacity_val):
+    """color_svg()'s set_fill(), at module level for color_from_tissues()."""
+    style = elem.get("style", "")
+    if "fill" in style:
+        style = re.sub(r"fill\s*:[^;]+", f"fill:{color}", style)
+        elem.set("style", style)
+    else:
+        elem.set("fill", color)
+    if elem.get("fill", "").lower() == "none":
+        elem.set("fill", color)
+    elem.set("fill-opacity", str(opacity_val))
+
+
+# ──────────────────────────────────────────────────────────────────────────────
 # H5AD loader
 # ──────────────────────────────────────────────────────────────────────────────
 
@@ -2835,7 +3101,7 @@ def build_umap_div(
         margin=dict(t=60, b=40, l=40, r=40),
     )
 
-    return fig.to_html(full_html=False, include_plotlyjs="cdn", div_id="umap-plot")
+    return fig.to_html(full_html=False, include_plotlyjs=_PLOTLY_SRC or "cdn", div_id="umap-plot")
 
 
 def build_violin_div(umap_df, gene_name, groups=None):
@@ -3286,6 +3552,8 @@ def build_html(
         cell_types=None,
         violin_div=None,
         message=None,
+        note=None,
+        gene_box=True,
 ):
     # A message page keeps the header and search form, shows the message
     # where the eFP would be, and has no UMAP or violin sections.
@@ -3393,6 +3661,41 @@ def build_html(
     elif active_ds_key == "at_seedling_12d_lee":
         cellxgene_link = "https://bar.utoronto.ca/cellxgene/"
         pub_link = "https://www.nature.com/articles/s41477-025-02072-z"
+    elif active_ds_key == LOCAL_KEY:
+        # Local mode (--data): the submitter's own file, with --about's text.
+        art_source_info = _LOCAL.get("about_html", "")
+
+    pub_info = (
+        ""
+        if active_ds_key == LOCAL_KEY
+        else f'We retrieved the data information from this dataset: <a href="{pub_link}">{pub_link}</a>'
+    )
+    # Local mode has no CELLxGENE copy of the file; it states its own sample.
+    if active_ds_key == LOCAL_KEY:
+        shown, total = _LOCAL.get("umap_cells", 0), _LOCAL.get("n_cells", 0)
+        sample = (
+            f"This UMAP is subsampled to n={shown:,} of {total:,} cells, as on the BAR"
+            if _LOCAL.get("sampled")
+            else f"This UMAP shows {shown:,} cells"
+        )
+        cellxgene_div = f"""
+                <div id="cellxgene_link">
+                    {sample}. The eFP values and the means in the menu use every cell.
+                </div>"""
+    else:
+        cellxgene_div = f"""
+                <div id="cellxgene_link">
+                    This UMAP is subsampled to n=10000 cells, for the full UMAP with all points from the original
+                    h5ad dataset, please go to the <a href="{cellxgene_link}">BAR’s CELLxGENE data portal</a>.
+                </div>"""
+    # A static export (--export) has no server to search, so its gene box is
+    # hidden; it stays in the page because the autocomplete script uses it.
+    gene_box_style = "" if gene_box else ' style="display:none"'
+    note_div = (
+        f'<div class="page-note" style="margin:6px 0;font-size:13px;color:#8a5a00;">{note}</div>'
+        if note
+        else ""
+    )
 
     umap_section = ""
     if umap_div:
@@ -3400,11 +3703,7 @@ def build_html(
             <div class="section-title">Single-Cell UMAP - {gene_name}</div>
             <div id="umap-container">
                 {umap_div}
-                
-                <div id="cellxgene_link">
-                    This UMAP is subsampled to n=10000 cells, for the full UMAP with all points from the original
-                    h5ad dataset, please go to the <a href="{cellxgene_link}">BAR’s CELLxGENE data portal</a>.
-                </div>
+                {cellxgene_div}
             <div>
             </div>
         """
@@ -3423,7 +3722,7 @@ def build_html(
         plotly_cdn = ""
         if not umap_div:
             plotly_cdn = (
-                '<script src="https://cdn.plot.ly/plotly-latest.min.js"></script>'
+                f'<script src="{_PLOTLY_SRC or "https://cdn.plot.ly/plotly-latest.min.js"}"></script>'
             )
         violin_section = f"""
             {plotly_cdn}
@@ -3781,7 +4080,7 @@ def build_html(
         
                     <input type="hidden" id="col-input" name="col" value="{active_col}">
 
-                    <div class="ctrl-pair">
+                    <div class="ctrl-pair"{gene_box_style}>
                         <div class="ctrl-group">
                             <label for="gene-input">Gene ID:</label>
                             <div class="gene-input-wrapper">
@@ -3811,7 +4110,7 @@ def build_html(
                 <div id="svg-toolbar">
                     {absrel_btn}
                     {highlight_dropdown}
-                </div>
+                </div>{note_div}
         
                 <div id="svg-container"{svg_container_class}>
                     <button id="openPopupBtn">Citation and Experiment Information</button>
@@ -3819,7 +4118,7 @@ def build_html(
                         <div class="popup-content">
                             <button id="closePopupBtn" class="close-btn">&times;</button>
                             <div id="pub-info">
-                                We retrieved the data information from this dataset: <a href="{pub_link}">{pub_link}</a>
+                                {pub_info}
                             </div>
                             <div id="art-source-info">
                                 {art_source_info}
@@ -4074,8 +4373,16 @@ def render_page(
         svg_template,
         opacity,
         std_dict=None,
+        tissues=None,
+        note=None,
+        gene_box=True,
 ):
     """Given loaded data, produce the full HTML page string.
+
+    tissues (local mode, --data) colours through color_from_tissues()
+    instead of color_svg(), relative to Mean_CTRL or each group's control;
+    note is HTML shown under the eFP toolbar; gene_box=False hides the gene
+    search (--export's static pages).
 
     std_dict is passed through to build_umap_div() along with
     expression_dict so the UMAP dropdown's mean/std matches the SVG hover
@@ -4084,31 +4391,25 @@ def render_page(
     """
     relative_svg_string = None
 
+    def colour(control=None):
+        if tissues is not None:
+            return color_from_tissues(svg_template, expression_dict, tissues, gene_name,
+                                      opacity, relative=control is not None)
+        return color_svg(svg_template, expression_dict, ds_key, gene_name=gene_name,
+                         opacity=opacity, control=control)
+
     # ── Absolute SVG ─────────────────────────────────────────────────────
     ET.register_namespace("", "http://www.w3.org/2000/svg")
-    svg_tree, cell_types, umap_labels_by_ct = color_svg(
-        svg_template,
-        expression_dict,
-        ds_key,
-        gene_name=gene_name,
-        opacity=opacity,
-    )
+    svg_tree, cell_types, umap_labels_by_ct = colour()
     buf = io.BytesIO()
     svg_tree.write(buf, encoding="utf-8", xml_declaration=False)
     svg_string = buf.getvalue().decode("utf-8")
 
     # ── Relative SVG ─────────────────────────────────────────────────────
-    rel_control = _RELATIVE_CONTROL.get(ds_key)
+    rel_control = "Mean_CTRL" if tissues is not None else _RELATIVE_CONTROL.get(ds_key)
     if rel_control:
         ET.register_namespace("", "http://www.w3.org/2000/svg")
-        svg_tree_rel, _, _ = color_svg(
-            svg_template,
-            expression_dict,
-            ds_key,
-            gene_name,
-            opacity,
-            control=rel_control,
-        )
+        svg_tree_rel, _, _ = colour(control=rel_control)
         buf_rel = io.BytesIO()
         svg_tree_rel.write(buf_rel, encoding="utf-8", xml_declaration=False)
         relative_svg_string = buf_rel.getvalue().decode("utf-8")
@@ -4139,6 +4440,8 @@ def render_page(
         relative_svg_string=relative_svg_string,
         cell_types=cell_types,
         violin_div=violin_div,
+        note=note,
+        gene_box=gene_box,
     )
 
 
@@ -4298,9 +4601,47 @@ def main():
             choices=list(COLUMNS.keys()),
             default=DEFAULT_COLUMN,
         )
+        # Local mode: the submitter's own data, on the --local server
+        lm = parser.add_argument_group(
+            "local mode (--data)",
+            "Serve SUPeR's page for your own h5ad (or rds_tutorial.R export folder) "
+            "and drawing, with no BAR API.",
+        )
+        lm.add_argument("--data", metavar="PATH", help="an .h5ad, or a folder written by rds_tutorial.R")
+        lm.add_argument("--svg", metavar="PATH", help="the drawing to colour")
+        lm.add_argument("--celltype", metavar="COLUMN",
+                        help="obs column with the cell-type labels (without it, lists the candidates)")
+        lm.add_argument("--xml", metavar="FILE", help="an eFP XML naming each tissue's SVG id and samples")
+        lm.add_argument("--mapping", metavar="FILE",
+                        help="svgcheck's 'group, label' list; without it or --xml a group id must equal "
+                             "its label with every non-alphanumeric character as _")
+        lm.add_argument("--embedding", metavar="KEY", default="X_umap", help="obsm key for the UMAP (default: X_umap)")
+        lm.add_argument("--title", metavar="TEXT", help="dataset name on the page (default: the file name)")
+        lm.add_argument("--gene", metavar="ID", dest="first_gene",
+                        help="gene shown first (default: the first gene with any expression)")
+        lm.add_argument("--markers", metavar="ID,ID,...", help="genes offered as suggestions in the gene box")
+        lm.add_argument("--max-cells", type=int, default=10000, metavar="N",
+                        help="UMAP sample size, drawn as the BAR API does (default: 10000); "
+                             "pseudobulk always uses every cell")
+        lm.add_argument("--matrix", metavar="X|layer:NAME|raw", help="override the automatic matrix choice")
+        lm.add_argument("--gene-ids", metavar="COLUMN",
+                        help="var column with AGI ids when var_names are symbols (TAIR_ID and gene_id are found anyway)")
+        lm.add_argument("--about", metavar="FILE", help="text for the Citation and Experiment Information popup")
+        lm.add_argument("--no-browser", action="store_true", help="don't open a browser")
+        lm.add_argument("--export", metavar="DIR",
+                        help="instead of serving, write a static page per --genes gene, index.html and "
+                             "plotly.min.js into DIR; it opens from the file system with no server or network")
+        lm.add_argument("--genes", metavar="ID,ID,...", help="the genes --export writes pages for")
+        lm.add_argument("--demo", action="store_true",
+                        help="the Lee 2025 flower demo: demo/at_flower_lee.h5ad with its drawing")
+        lm.add_argument("--save-config", metavar="FILE", help="write the options used to a YAML file")
+        lm.add_argument("--config", metavar="FILE",
+                        help="read options from a YAML file; flags on the command line override it")
         args = parser.parse_args()
 
-        if args.local:
+        if args.data or args.config or args.demo:
+            _run_data_mode(parser, args)
+        elif args.local:
             # ── Local server mode — interactive, like bardev ─────────────
             _run_local_server(port=args.port, api_base=args.api_base)
         else:
@@ -4431,6 +4772,311 @@ def _run_local_server(port=8080, api_base=None):
     print(f"  SVGs:     {os.path.join(_SCRIPT_DIR, 'svg_templates')}")
     print(f"  Ctrl+C to stop.\n")
     app.run(host="127.0.0.1", port=port, debug=True)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Local mode (--data) — the submitter's own h5ad or RDS export, no BAR API
+# ──────────────────────────────────────────────────────────────────────────────
+
+# --config / --save-config keys (the names datasets.yaml will use) -> argparse dests
+_CONFIG_KEYS = {
+    "data": "data",
+    "svg": "svg",
+    "efp_xml": "xml",
+    "mapping": "mapping",
+    "umap_col": "celltype",
+    "embedding": "embedding",
+    "label": "title",
+    "default_gene": "first_gene",
+    "marker_genes": "markers",
+    "max_cells": "max_cells",
+    "matrix": "matrix",
+    "gene_ids": "gene_ids",
+    "about": "about",
+    "port": "port",
+}
+_CONFIG_PATHS = ("data", "svg", "efp_xml", "mapping", "about")
+_LOCAL_NO_GENE_MESSAGE = "This gene is not in the data file."
+# --demo: the flower file, which ships with the repository
+_DEMO_FILE = os.path.join(_SCRIPT_DIR, "demo", "at_flower_lee.h5ad")
+_LOCAL_ERROR_MESSAGE = "Something went wrong with this gene; the console has the details."
+
+
+def _export_pages(out_dir, genes, data, svg, tissues, problems, title):
+    """--export: one static page per gene, index.html linking them and one
+    shared plotly.min.js, so the folder opens from the file system with no
+    server and no network. Returns an error message, or None."""
+    import html as _html
+    import shutil
+    import time
+    import plotly
+
+    global _PLOTLY_SRC
+    import local_data
+
+    wanted, missing = [], []
+    for q in (genes or "").split(","):
+        if q.strip():
+            try:
+                name = data.genes[data.find_gene(q)]
+            except local_data.UnknownGene:
+                missing.append(q.strip())
+                continue
+            if name not in wanted:
+                wanted.append(name)
+    if missing:
+        return f"--genes: not in the file: {', '.join(missing)}. Nothing was written."
+    if not wanted:
+        return "--export needs --genes ID,ID,... (the genes to write pages for)."
+
+    os.makedirs(out_dir, exist_ok=True)
+    plotly_js = os.path.join(os.path.dirname(plotly.__file__), "package_data", "plotly.min.js")
+    shutil.copyfile(plotly_js, os.path.join(out_dir, "plotly.min.js"))
+    _PLOTLY_SRC = "plotly.min.js"  # beside the pages
+
+    back = '<a href="index.html">All genes in this preview</a>'
+    note = "<br>".join([back] + [_html.escape(p) for p in problems])
+    pages = []
+    for name in wanted:
+        g = data.gene(name)
+        page = render_page(LOCAL_KEY, data.celltype, g.mean, g.display, data.umap_frame(g), svg, 1.0,
+                           std_dict=g.sd, tissues=tissues, note=note, gene_box=False)
+        fname = re.sub(r"[^A-Za-z0-9._-]", "_", name) + ".html"
+        with open(os.path.join(out_dir, fname), "w", encoding="utf-8") as f:
+            f.write(page)
+        pages.append((fname, g.display))
+        print(f"  wrote {os.path.join(out_dir, fname)}")
+
+    esc = _html.escape
+    items = "\n".join(f'      <li><a href="{esc(f)}">{esc(d)}</a></li>' for f, d in pages)
+    issues = "".join(f"<li>{esc(p)}</li>" for p in problems)
+    index = f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>SUPeR preview - {esc(title)}</title>
+  <style>
+    body {{ font-family: Arial, sans-serif; margin: 2em auto; max-width: 46em; color: #222; }}
+    h1 {{ font-size: 1.4em; }} li {{ margin: .3em 0; }} .meta {{ color: #555; font-size: .9em; }}
+  </style>
+</head>
+<body>
+  <h1>SUPeR preview: {esc(title)}</h1>
+  <p>One page per gene. Each opens from this folder, with no server and no network.</p>
+  <ul>
+{items}
+  </ul>
+  <p class="meta">Data: {esc(os.path.basename(os.path.normpath(str(data.path))))}, {data.n_cells:,} cells,
+    cell types from obs['{esc(data.celltype)}'] ({len(data.labels)} labels).<br>
+    Drawing: {esc(os.path.basename(svg))}.<br>
+    Values: mean ln(1 + CP10K) per cell type over all cells; relative view against Mean_CTRL.<br>
+    Written {time.strftime("%Y-%m-%d")} by SUPeR local mode (mini_app.py --export).</p>
+  {"<h2 style='font-size:1.1em'>Drawing and data</h2><ul class='meta'>" + issues + "</ul>" if issues else ""}
+</body>
+</html>
+"""
+    with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
+        f.write(index)
+    print(f"  wrote {os.path.join(out_dir, 'index.html')} and plotly.min.js")
+    return None
+
+
+def _run_data_mode(parser, args):
+    """mini_app.py --data PATH --svg PATH [options]: read the file with
+    local_data.py and serve SUPeR's page for it on the --local server."""
+    global DATASETS, DATASET_TISSUES, DATASET_COLUMNS, DATASET_DEFAULT_GENES, DATASET_MARKER_GENES
+    import time
+    import html as _html
+
+    started = time.perf_counter()
+
+    def stop(msg):
+        print(msg, file=sys.stderr)
+        sys.exit(2)
+
+    if args.demo:  # the flower dataset; flags and --config override these
+        parser.set_defaults(
+            data=_DEMO_FILE,
+            svg=os.path.join(_SCRIPT_DIR, "svg_templates", "lee_2025_at_flower.svg"),
+            celltype="CellType",
+            title="Arabidopsis Flower (Lee et al., 2025) — demo",
+            first_gene=DATASET_DEFAULT_GENES["at_flower_lee"],
+            markers=",".join(m["gene"] for m in DATASET_MARKER_GENES["at_flower_lee"]),
+        )
+        args = parser.parse_args()
+
+    if args.config:
+        import yaml
+
+        try:
+            with open(args.config, encoding="utf-8") as f:
+                cfg = yaml.safe_load(f) or {}
+        except (OSError, yaml.YAMLError) as e:
+            stop(f"Can't read --config {args.config}: {e}")
+        if unknown := sorted(set(cfg) - set(_CONFIG_KEYS)):
+            stop(f"--config {args.config}: unknown keys {', '.join(unknown)}. "
+                 f"Known: {', '.join(_CONFIG_KEYS)}.")
+        base = os.path.dirname(os.path.abspath(args.config))
+        for k in _CONFIG_PATHS:
+            if cfg.get(k):
+                cfg[k] = os.path.join(base, os.path.expanduser(str(cfg[k])))
+        if isinstance(cfg.get("marker_genes"), list):
+            cfg["marker_genes"] = ",".join(map(str, cfg["marker_genes"]))
+        parser.set_defaults(**{_CONFIG_KEYS[k]: v for k, v in cfg.items()})
+        args = parser.parse_args()  # flags on the command line override the file
+
+    if args.demo and os.path.abspath(args.data) == _DEMO_FILE and not os.path.isfile(_DEMO_FILE):
+        stop(f"The demo file {_DEMO_FILE} is missing. It ships with the repository; "
+             "a partial or shallow clone may have left it out.")
+    if not args.data:
+        stop("--data is required: an .h5ad, or a folder written by rds_tutorial.R.")
+    if not args.svg:
+        stop("--svg is required: the drawing to colour.")
+    if args.xml and args.mapping:
+        stop("Give --xml or --mapping, not both.")
+    for opt, path in (("--svg", args.svg), ("--xml", args.xml), ("--mapping", args.mapping),
+                      ("--about", args.about)):
+        if path and not os.path.isfile(path):
+            stop(f"{opt} {path}: no such file.")
+
+    try:
+        import local_data
+    except ImportError as e:
+        stop(f"Local mode needs anndata, h5py and scipy ({e}). "
+             "Run it with uv, which installs them: uv run mini_app.py --data ...")
+
+    try:
+        data = local_data.LocalData(
+            args.data,
+            celltype=args.celltype,
+            embedding=args.embedding,
+            matrix=args.matrix,
+            gene_ids=args.gene_ids,
+            max_cells=args.max_cells,
+        )
+        first = data.genes[data.find_gene(args.first_gene)] if args.first_gene else data.first_expressed_gene()
+    except local_data.LocalDataError as e:
+        stop(str(e))
+    print(data.summary())
+
+    try:
+        tissues, problems = local_tissues(args.svg, data.labels, xml=args.xml, mapping=args.mapping)
+    except (ET.ParseError, OSError) as e:
+        stop(f"Can't read the drawing or its XML: {e}")
+    source = "--xml" if args.xml else "--mapping and names" if args.mapping else "names (group id = label sanitised)"
+    found = sum(1 for t in tissues if t["samples"])
+    print(f"  drawing:   {os.path.basename(args.svg)}, {found} groups matched by {source}")
+    for p in problems:
+        print(f"  {p}")
+    note = "<br>".join(_html.escape(p) for p in problems) or None
+
+    markers = []
+    for g in (args.markers or "").split(","):
+        if g.strip():
+            try:
+                markers.append(data.genes[data.find_gene(g)])
+            except local_data.UnknownGene:
+                print(f"  --markers: {g.strip()} is not in the file; left out.")
+
+    # One local entry in the tables build_html reads.
+    title = args.title or os.path.basename(os.path.normpath(args.data))
+    DATASETS = {LOCAL_KEY: {"label": _html.escape(title), "svg": args.svg, "opacity": 1.0}}
+    DATASET_TISSUES = {"Local data": {LOCAL_KEY: _html.escape(title)}}
+    DATASET_COLUMNS = {LOCAL_KEY: {data.celltype: "cell type"}}
+    DATASET_DEFAULT_GENES = {LOCAL_KEY: first}
+    DATASET_MARKER_GENES = {LOCAL_KEY: [{"gene": g, "label": g} for g in markers]}
+    if data.umap is not None:
+        _LOCAL["umap_cells"] = len(data.umap_frame(data.gene(first)))
+        _LOCAL["n_cells"] = data.n_cells
+        _LOCAL["sampled"] = len(data.umap_cells) < data.n_cells
+    if args.about:
+        with open(args.about, encoding="utf-8") as f:
+            paras = [p.strip() for p in f.read().split("\n\n") if p.strip()]
+        _LOCAL["about_html"] = "".join(f"<p>{_html.escape(p)}</p>" for p in paras)
+
+    if args.export:
+        if err := _export_pages(args.export, args.genes, data, args.svg, tissues, problems, title):
+            stop(err)
+        print(f"\n  Open {os.path.join(args.export, 'index.html')} in a browser; the folder can be sent as it is.")
+        return
+    if args.genes:
+        stop("--genes goes with --export DIR.")
+
+    if args.save_config:
+        import yaml
+
+        base = os.path.dirname(os.path.abspath(args.save_config))
+        out = {}
+        for key, dest in _CONFIG_KEYS.items():
+            v = getattr(args, dest, None)
+            if v in (None, ""):
+                continue
+            if key in _CONFIG_PATHS:  # relative when beside or below the file
+                v = os.path.abspath(v)
+                if os.path.commonpath([v, base]) == base:
+                    v = os.path.relpath(v, base)
+            if key == "marker_genes":
+                v = markers
+            out[key] = v
+        with open(args.save_config, "w", encoding="utf-8") as f:
+            yaml.safe_dump(out, f, sort_keys=False, allow_unicode=True)
+        print(f"  saved options to {args.save_config}")
+
+    from flask import Flask, request as req, send_file
+    import plotly
+
+    global _PLOTLY_SRC
+    plotly_js = os.path.join(os.path.dirname(plotly.__file__), "package_data", "plotly.min.js")
+    _PLOTLY_SRC = "/plotly.min.js"
+
+    app = Flask(__name__)
+    col_key = data.celltype
+
+    @app.route("/plotly.min.js")
+    def plotly_bundle():
+        return send_file(plotly_js, mimetype="application/javascript", max_age=86400)
+
+    @app.route("/")
+    def viewer():
+        query = req.args.get("gene") or first
+        try:
+            g = data.gene(query)
+        except local_data.UnknownGene:
+            print(f"  gene not in the file", file=sys.stderr)
+            return message_page(LOCAL_KEY, col_key, _LOCAL_NO_GENE_MESSAGE)
+        try:
+            return render_page(
+                LOCAL_KEY,
+                col_key,
+                g.mean,
+                g.display,
+                data.umap_frame(g),
+                args.svg,
+                1.0,
+                std_dict=g.sd,
+                tissues=tissues,
+                note=note,
+            )
+        except Exception:
+            import traceback
+
+            traceback.print_exc()
+            return message_page(LOCAL_KEY, col_key, _LOCAL_ERROR_MESSAGE, g.display)
+
+    url = f"http://localhost:{args.port}/"
+    print(f"\n  Ready in {time.perf_counter() - started:.1f} s: {url}")
+    print("  The data stays on this machine; the page loads nothing from elsewhere "
+          "(plotly.js comes from the installed plotly package).")
+    print("  Ctrl+C to stop.\n")
+    if not args.no_browser:
+        import threading
+        import webbrowser
+
+        threading.Timer(0.5, webbrowser.open, (url,)).start()
+    try:
+        app.run(host="127.0.0.1", port=args.port, debug=False)
+    except OSError as e:
+        stop(f"Can't serve on port {args.port} ({e}); try another with --port.")
 
 
 if __name__ == "__main__":
