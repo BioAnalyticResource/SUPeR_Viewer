@@ -311,3 +311,41 @@ def test_export_unknown_gene_writes_nothing(tmp_path):
     assert "Traceback" not in r.stderr and not out.exists()
     r = run_app("--genes", "AT1G04270")
     assert r.returncode == 2 and "--genes goes with --export DIR." in r.stderr
+
+
+def test_labels_lists_cell_types_and_group_ids():
+    """--labels reads only obs: cell types, cells and the SVG group id each needs."""
+    r = run_app("--labels")
+    assert r.returncode == 0, r.stderr
+    out = r.stdout
+    assert "at_flower_lee_6genes.h5ad: 11,888 cells" in out and "obs['CellType']: 9 cell types" in out
+    assert "     2,016  Anther                          Anther" in out
+    assert "Gynoecium and developing ovule  Gynoecium_and_developing_ovule" in out
+    r = run_app("--labels", "--celltype", "nope")
+    assert r.returncode == 2 and "Column 'nope' is not in obs." in r.stderr and "Traceback" not in r.stderr
+
+
+def test_labels_rds_export_every_column_and_clashes(tmp_path):
+    """An rds_tutorial.R folder; no --celltype lists every label column, in
+    natural order; labels that sanitise to one id are flagged."""
+    import subprocess
+    import sys
+
+    d = tmp_path / "export"
+    d.mkdir()
+    (d / "obs.csv").write_text("cell,seurat_clusters,celltype,nCount_RNA\n"
+                               + "".join(f"c{i},{i % 11},{['Guard cell', 'Guard-cell', 'Mesophyll'][i % 3]},{100 + i}\n"
+                                         for i in range(33))
+                               + "c33,10,,133\n")
+    r = subprocess.run([sys.executable, str(ROOT / "mini_app.py"), "--data", str(d), "--labels"],
+                       capture_output=True, text=True, cwd=ROOT, timeout=120)
+    assert r.returncode == 0, r.stderr
+    out = r.stdout
+    assert "export: 34 cells" in out
+    assert "obs['celltype']: 3 cell types" in out and "obs['seurat_clusters']: 11 cell types" in out
+    assert "nCount_RNA" not in out.split("cells\n", 1)[1]  # a QC column, not labels
+    assert "Guard_cell  (same id as Guard-cell: needs a mapping)" in out
+    assert "(no label)" in out
+    order = [line.split()[1] for line in out.split("obs['seurat_clusters']")[1].splitlines()[2:13]]
+    assert order == [str(i) for i in range(11)]  # 2 before 10
+    assert "Choose the column with --celltype COLUMN." in out

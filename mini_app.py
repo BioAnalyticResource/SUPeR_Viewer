@@ -4635,6 +4635,9 @@ def main():
                         help="instead of serving, write a static page per --genes gene, index.html and "
                              "plotly.min.js into DIR; it opens from the file system with no server or network")
         lm.add_argument("--genes", metavar="ID,ID,...", help="the genes --export writes pages for")
+        lm.add_argument("--labels", action="store_true",
+                        help="list the cell types in each label column of --data (or in --celltype's), "
+                             "with cell counts and the SVG group id each needs; reads only obs")
         lm.add_argument("--demo", action="store_true",
                         help="the Lee 2025 flower demo: demo/at_flower_lee.h5ad with its drawing")
         lm.add_argument("--save-config", metavar="FILE", help="write the options used to a YAML file")
@@ -4884,6 +4887,34 @@ def _export_pages(out_dir, genes, data, svg, tissues, problems, title):
     return None
 
 
+def _print_labels(path, column, local_data):
+    """--labels: each label column's cell types, with their cell counts and
+    the SVG group id each needs to match by name. Reads only obs."""
+    obs = local_data.read_obs(path)
+    cols = local_data.label_columns(obs, column)
+    print(f"{os.path.basename(os.path.normpath(str(path)))}: {len(obs):,} cells")
+    if not cols:
+        print("  No obs column looks like cell-type labels (2 to 100 distinct values). "
+              f"Columns: {', '.join(map(str, obs.columns))}. Name one with --celltype.")
+    for col, items, missing in cols:
+        print(f"\nobs['{col}']: {len(items)} cell types")
+        if not items:
+            continue
+        ids = {}
+        for lab, _ in items:
+            ids.setdefault(sanitise_label(lab), []).append(lab)
+        w = max(len("cell type"), *(len(lab) for lab, _ in items))
+        print(f"  {'cells':>8}  {'cell type':<{w}}  SVG group id")
+        for lab, n in items:
+            gid = sanitise_label(lab)
+            clash = [o for o in ids[gid] if o != lab]
+            print(f"  {n:>8,}  {lab:<{w}}  {gid}" + (f"  (same id as {', '.join(clash)}: needs a mapping)" if clash else ""))
+        if missing:
+            print(f"  {missing:>8,}  {'(no label)':<{w}}")
+    if column is None and len(cols) > 1:
+        print("\nChoose the column with --celltype COLUMN.")
+
+
 def _run_data_mode(parser, args):
     """mini_app.py --data PATH --svg PATH [options]: read the file with
     local_data.py and serve SUPeR's page for it on the --local server."""
@@ -4933,6 +4964,18 @@ def _run_data_mode(parser, args):
              "a partial or shallow clone may have left it out.")
     if not args.data:
         stop("--data is required: an .h5ad, or a folder written by rds_tutorial.R.")
+    try:
+        import local_data
+    except ImportError as e:
+        stop(f"Local mode needs anndata, h5py and scipy ({e}). "
+             "Run it with uv, which installs them: uv run mini_app.py --data ...")
+
+    if args.labels:
+        try:
+            _print_labels(args.data, args.celltype, local_data)
+        except local_data.LocalDataError as e:
+            stop(str(e))
+        return
     if not args.svg:
         stop("--svg is required: the drawing to colour.")
     if args.xml and args.mapping:
@@ -4941,12 +4984,6 @@ def _run_data_mode(parser, args):
                       ("--about", args.about)):
         if path and not os.path.isfile(path):
             stop(f"{opt} {path}: no such file.")
-
-    try:
-        import local_data
-    except ImportError as e:
-        stop(f"Local mode needs anndata, h5py and scipy ({e}). "
-             "Run it with uv, which installs them: uv run mini_app.py --data ...")
 
     try:
         data = local_data.LocalData(

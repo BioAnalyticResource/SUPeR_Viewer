@@ -246,6 +246,38 @@ def rank_celltype_columns(obs):
     return pd.DataFrame(rows).sort_values(["score", "levels"], ascending=[False, True]).reset_index(drop=True)
 
 
+def read_obs(path):
+    """Only the cell table (obs) of an .h5ad or an rds_tutorial.R export
+    folder, without touching the matrix."""
+    p = Path(path)
+    if not p.exists():
+        raise LocalDataError(f"{p} does not exist.")
+    if p.is_dir():
+        if not (p / "obs.csv").exists():
+            raise LocalDataError(f"{p} is not an rds_tutorial.R export folder (missing obs.csv).")
+        return pd.read_csv(p / "obs.csv", index_col=0)
+    try:
+        with h5py.File(p, "r") as f:
+            return read_elem(f["obs"])
+    except (OSError, KeyError) as e:
+        raise LocalDataError(f"{p} is not a readable .h5ad file ({e}).")
+
+
+def label_columns(obs, column=None):
+    """[(column, [(label, cells), ...], unlabelled cells)] for one obs column,
+    or for every column that looks like cell-type labels, best first."""
+    if column is not None and column not in obs.columns:
+        raise LocalDataError(f"Column '{column}' is not in obs. Columns: {', '.join(map(str, obs.columns))}")
+    cols = [column] if column is not None else list(rank_celltype_columns(obs).column)
+    out = []
+    for c in cols:
+        counts = obs[c].astype("string").value_counts(dropna=True)
+        natural = lambda kv: [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", kv[0])]
+        out.append((c, sorted(((str(k), int(v)) for k, v in counts.items()), key=natural),
+                    int(obs[c].isna().sum())))
+    return out
+
+
 # ------------------------------------------------------------- per gene
 @dataclass
 class GeneData:

@@ -25,7 +25,11 @@ On Windows, activate it with `.venv\Scripts\activate` instead of the `source` li
 This opens http://localhost:8080 with the gene box, eFP, UMAP and violin. Stop it with Ctrl+C. The data never leaves your computer, and the page works offline: it loads plotly.js from the copy installed with the plotly package.
 
 - **Data.** `--data` is an `.h5ad`, or the folder that the RDS walkthrough script `rds_tutorial.R` writes from a Seurat RDS. The matrix is chosen by its values: raw counts become ln(1 + CP10K) (library size from an obs column such as `nCount_RNA` or `total_counts` if there is one, else each cell's total), a matrix that is already ln(1 + CP10K) is used as it is, and a scaled or SCT matrix stops with a message. `--matrix X`, `--matrix layer:NAME` or `--matrix raw` overrides the choice.
-- **Cell types.** `--celltype` names the obs column with the cell-type labels. Without it, the command lists the likely columns and stops.
+- **Cell types.** `--celltype` names the obs column with the cell-type labels. Without it, the command lists the likely columns and stops. `--labels` lists the cell types in each likely column (or only in `--celltype`'s), with their cell counts and the SVG group id each needs to match by name; it reads only the cell table, so it needs no `--svg` and is quick on large files:
+
+  ```bash
+  uv run mini_app.py --data my_data.h5ad --labels
+  ```
 - **Matching the drawing.** Each cell-type `<g>` under the drawing's `samples` layer is coloured when its id is the label with every character other than a letter or digit turned into `_` (`Male meiocyte` → `Male_meiocyte`). Inkscape's renamed copies of the layer (`samples-6`, `samples-6-3`, …), made when a drawing with its own `samples` layer is imported or pasted, count as the samples layer. Matching is exact, including case. For other ids, pass svgcheck's mapping list (`--mapping FILE`, one `group, label` line per group; a group listed with several labels shows their mean) or an eFP XML (`--xml FILE`). Groups that match no label, and labels no group shows, are listed in the terminal and above the drawing.
 - **Values.** Each shape shows the mean of ln(1 + CP10K) over all cells of its type, zeros included. Relative mode compares it with `Mean_CTRL`, the mean over every cell. The UMAP shows the same cell sample as the BAR API (at most `--max-cells`, default 10,000); the pseudobulk always uses every cell.
 
