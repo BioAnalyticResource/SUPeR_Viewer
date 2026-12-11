@@ -3119,8 +3119,7 @@ def build_violin_div(umap_df, gene_name, groups=None):
     Handles zero-inflated scRNA-seq data by:
       - Using bandwidth > 0 so the KDE doesn't collapse to a line
       - Showing the % of expressing cells in hover annotations
-      - Providing interactive buttons to toggle between all cells,
-        expressing-only view, and log-scale
+      - Providing interactive buttons to toggle the point display
 
     Parameters
     ----------
@@ -3300,7 +3299,7 @@ def build_violin_div(umap_df, gene_name, groups=None):
             ),
             font=dict(size=15),
         ),
-        yaxis_title="Expression",
+        yaxis_title="ln(1 + CP10K)",
         xaxis_title="Cell Type",
         template="plotly_white",
         showlegend=False,
@@ -3309,7 +3308,7 @@ def build_violin_div(umap_df, gene_name, groups=None):
         xaxis=dict(tickangle=-45),
         violinmode="group",
         annotations=annotations,
-        # Toggle buttons for log scale and point display
+        # Toggle buttons for point display
         updatemenus=[
             # Points toggle
             dict(
@@ -3332,26 +3331,6 @@ def build_violin_div(umap_df, gene_name, groups=None):
                         args=[{"points": "all", "jitter": 0.4, "pointpos": 0}],
                     ),
                     dict(label="No Points", method="restyle", args=[{"points": False}]),
-                ],
-                font=dict(size=11),
-                pad=dict(r=5, t=0),
-            ),
-            # Log-scale toggle
-            dict(
-                type="buttons",
-                direction="left",
-                x=0.0,
-                xanchor="left",
-                y=1.15,
-                yanchor="top",
-                showactive=True,
-                buttons=[
-                    dict(
-                        label="Linear",
-                        method="relayout",
-                        args=[{"yaxis.type": "linear"}],
-                    ),
-                    dict(label="Log", method="relayout", args=[{"yaxis.type": "log"}]),
                 ],
                 font=dict(size=11),
                 pad=dict(r=5, t=0),
