@@ -1,36 +1,37 @@
 # SUPeR Viewer (sscRNA-seq UMAP/pseudospatial eFP Browser Viewer)
 
-Preliminary SUPeR Viewer which accesses BAR API (runs local). If you need to preview your SVG/H5AD without BAR API access (localhost or BAR), [here](#previewing-your-own-h5ad-and-svg). 
-For one gene in one single-cell dataset, `mini_app.py` shows a coloured eFP diagram, a UMAP of single cells and a violin panel. All data comes from the BAR API (`https://bar.utoronto.ca/api_dev`), so no h5ad files are needed.
+Preliminary SUPeR Viewer which accesses BAR API (runs local). To view your own h5ad and SVG without the BAR API, see [Previewing your own h5ad and SVG](#previewing-your-own-h5ad-and-svg).
+For one gene in one single-cell dataset, `mini_app.py` shows a coloured eFP diagram, a UMAP of single cells and a violin panel. On the server and with `--local`, all data comes from the BAR API (`https://bar.utoronto.ca/api_dev`). With `--data`, it reads your own file instead.
 
 ## Previewing your own h5ad and SVG
 
+Local mode serves the same page for your own data, on your own machine, with no BAR API, database or Docker. You need [uv](https://docs.astral.sh/uv/); it installs the packages listed at the top of `mini_app.py` the first time, so no venv is needed.
 
-This version only reads from the BAR API. To check a new h5ad and SVG without the API, use the original h5ad version, saved under the `steven-as-received` tag. It writes one static HTML page. It doesn't have the current UI which I updated,  so use it to check that your data and SVG line up, not as a preview of the live site.
+```bash
+uv run mini_app.py --data my_data.h5ad --svg my_drawing.svg --celltype CellType
+```
 
-1. Get the original version and its packages:
+This opens http://localhost:8080 with the gene box, eFP, UMAP and violin. Stop it with Ctrl+C. The data never leaves your computer; the page loads only plotly.js from its CDN.
 
-   ```bash
-   git checkout steven-as-received
-   python3.13 -m venv .venv-h5ad
-   .venv-h5ad/bin/python -m pip install numpy pandas plotly anndata scipy
-   ```
+- **Data.** `--data` is an `.h5ad`, or the folder that the RDS walkthrough script `rds_tutorial.R` writes from a Seurat RDS. The matrix is chosen by its values: raw counts become ln(1 + CP10K) (library size from an obs column such as `nCount_RNA` or `total_counts` if there is one, else each cell's total), a matrix that is already ln(1 + CP10K) is used as it is, and a scaled or SCT matrix stops with a message. `--matrix X`, `--matrix layer:NAME` or `--matrix raw` overrides the choice.
+- **Cell types.** `--celltype` names the obs column with the cell-type labels. Without it, the command lists the likely columns and stops.
+- **Matching the drawing.** Each cell-type `<g>` under the drawing's `samples` layer is coloured when its id is the label with every character other than a letter or digit turned into `_` (`Male meiocyte` → `Male_meiocyte`). Matching is exact, including case. For other ids, pass svgcheck's mapping list (`--mapping FILE`, one `group, label` line per group; a group listed with several labels shows their mean) or an eFP XML (`--xml FILE`). Groups that match no label, and labels no group shows, are listed in the terminal and above the drawing.
+- **Values.** Each shape shows the mean of ln(1 + CP10K) over all cells of its type, zeros included. Relative mode compares it with `Mean_CTRL`, the mean over every cell. The UMAP shows the same cell sample as the BAR API (at most `--max-cells`, default 10,000); the pseudobulk always uses every cell.
 
-2. In `mini_app.py`, add your dataset under a new key (e.g. `my_dataset`) to:
-   - `DATASETS`: `"label"`, `"h5ad"` (path to your file), `"svg"` (path to your SVG), `"umap_col"` (the obs column with UMAP labels) and `"opacity": 1.0`
-   - `DATASET_COLUMNS`: the obs column with cell types, e.g. `{"CellType": "CellType"}`
-   - `DATASET_TISSUES_AUTHORS`: a label for the dropdown
-   - `DATASET_DEFAULT_GENES`: a gene that's in your file
+Other options: `--gene ID` (the gene shown first), `--markers ID,ID,…` (gene-box suggestions), `--title TEXT`, `--about FILE` (text for the "Citation and Experiment Information" popup), `--embedding KEY` (obsm key, default `X_umap`), `--gene-ids COLUMN` (var column with AGI ids when the gene names are symbols), `--port N` and `--no-browser`. `uv run mini_app.py --help` lists them all.
 
-3. Make sure the `<g>` ids under `samples` in your SVG match the h5ad cell-type names exactly. Steven's README (https://github.com/StevenQiaoUT/SUPeR_Viewer) explains the details.
+Save the options once and reuse them; flags on the command line override the file:
 
-4. Write the page and open it in a browser:
+```bash
+uv run mini_app.py --data my_data.h5ad --svg my_drawing.svg --celltype CellType --save-config my_data.yaml
+uv run mini_app.py --config my_data.yaml
+```
 
-   ```bash
-   .venv-h5ad/bin/python mini_app.py my_dataset AT3G55980 --output out.html
-   ```
+For example, with the Lee 2025 flower file in `data/`:
 
-Run `git checkout main` to go back to the BAR API version.
+```bash
+uv run mini_app.py --data data/at_flower_lee.h5ad --svg svg_templates/lee_2025_at_flower.svg --celltype CellType
+```
 
 ## Run it locally
 
@@ -52,11 +53,13 @@ To write one page to a file instead:
 
 ## Files
 
-- `mini_app.py`: the whole app, run as a CGI script on the server or locally with `--local`
+- `mini_app.py`: the whole app, run as a CGI script on the server, locally with `--local`, or on your own data with `--data`
+- `local_data.py`: reads your h5ad or RDS export for `--data`
 - `svg_templates/`: the eFP diagrams, one per dataset
 - `requirements.txt`: packages the server needs
 - `requirements-dev.txt`: the same, plus Flask for `--local`
-- `tests/fixtures/`: saved API responses
+- `tests/`: tests for local mode (`uv run --with anndata --with pytest python -m pytest tests`)
+- `tests/fixtures/`: saved API responses, and a six-gene subset of the flower h5ad
 
 ## Origin
 

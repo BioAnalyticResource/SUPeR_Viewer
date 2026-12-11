@@ -1,6 +1,6 @@
 """Tests for local_data.py, the reader behind mini_app.py --data.
 
-    uv run --with anndata --with pytest pytest tests/test_local_data.py
+    uv run --with anndata --with pytest python -m pytest tests/test_local_data.py
 
 fixtures/at_flower_lee_6genes.h5ad is at_flower_lee.h5ad cut to six genes,
 with every cell kept, obs['nCount_RNA'] holding each cell's total over all

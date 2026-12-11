@@ -335,8 +335,9 @@ class LocalData:
         need = ["features.tsv", "barcodes.tsv", "obs.csv"]
         if missing := [x for x in need if not (d / x).exists()]:
             raise LocalDataError(f"{d} is not an rds_tutorial.R export folder (missing {', '.join(missing)}).")
-        genes = pd.read_csv(d / "features.tsv", header=None, sep="\t")[0].astype(str)
-        cells = pd.read_csv(d / "barcodes.tsv", header=None, sep="\t")[0].astype(str).to_numpy()
+        names = dict(header=None, sep="\t", dtype=str, keep_default_na=False)  # a gene may be "NA"
+        genes = pd.read_csv(d / "features.tsv", **names)[0]
+        cells = pd.read_csv(d / "barcodes.tsv", **names)[0].to_numpy()
         obs = pd.read_csv(d / "obs.csv", index_col=0)
         obs.index = obs.index.astype(str)
         obs = obs.loc[cells]
