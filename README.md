@@ -5,11 +5,22 @@ For one gene in one single-cell dataset, `mini_app.py` shows a coloured eFP diag
 
 ## Previewing your own h5ad and SVG
 
-Local mode serves the same page for your own data, on your own machine, with no BAR API, database or Docker. You need [uv](https://docs.astral.sh/uv/); it installs the packages listed at the top of `mini_app.py` the first time, so no venv is needed.
+Local mode serves the same page for your own data, on your own machine, with no BAR API, database or Docker. It needs Python 3.13 or newer. With [uv](https://docs.astral.sh/uv/), nothing else is needed: uv installs the packages listed at the top of `mini_app.py` the first time.
 
 ```bash
 uv run mini_app.py --data my_data.h5ad --svg my_drawing.svg --celltype CellType
 ```
+
+Without uv, use a virtual environment and `requirements-local.txt`, which pins the same packages:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-local.txt
+python mini_app.py --demo
+```
+
+On Windows, activate it with `.venv\Scripts\activate` instead of the `source` line. A conda environment works the same way: create one with Python 3.13, activate it, then run the same `pip install` and `python mini_app.py` lines.
 
 This opens http://localhost:8080 with the gene box, eFP, UMAP and violin. Stop it with Ctrl+C. The data never leaves your computer, and the page works offline: it loads plotly.js from the copy installed with the plotly package.
 
@@ -58,6 +69,7 @@ To write one page to a file instead:
 - `svg_templates/`: the eFP diagrams, one per dataset
 - `requirements.txt`: packages the server needs
 - `requirements-dev.txt`: the same, plus Flask for `--local`
+- `requirements-local.txt`: the same, plus everything local mode needs, for a venv or conda environment
 - `tests/`: tests for local mode (`uv run --with anndata --with pytest python -m pytest tests`)
 - `tests/fixtures/`: saved API responses, and a six-gene subset of the flower h5ad
 - `demo/at_flower_lee.h5ad`: the flower data for `--demo` (19 MB)

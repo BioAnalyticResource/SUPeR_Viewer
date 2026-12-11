@@ -1,19 +1,19 @@
 #!/home/dev/sc-eFP_Browser_venv/bin/python3
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.13"
 # dependencies = [
 #     # requirements.txt (the server's venv)
 #     "numpy==2.4.2",
 #     "pandas==2.3.3",
 #     "plotly==6.6.0",
 #     "requests==2.34.2",
-#     # --local and --data
-#     "flask",
+#     # --local and --data (requirements-local.txt pins the same packages)
+#     "flask==3.1.3",
 #     # --data only (local_data.py)
-#     "anndata>=0.11",
-#     "h5py",
-#     "scipy",
-#     "pyyaml",
+#     "anndata==0.14.0",
+#     "h5py==3.16.0",
+#     "scipy==1.18.1",
+#     "pyyaml==6.0.4",
 # ]
 # ///
 """
