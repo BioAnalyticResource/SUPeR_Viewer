@@ -1,8 +1,8 @@
-#!/home/dev/sc-eFP_Browser_venv/bin/python3
+#!/usr/bin/python3
 # /// script
 # requires-python = ">=3.13"
 # dependencies = [
-#     # requirements.txt (the server's venv)
+#     # requirements.txt (what the server needs)
 #     "numpy==2.4.2",
 #     "pandas==2.3.3",
 #     "plotly==6.6.0",
