@@ -1,6 +1,6 @@
-# SUPeR Viewer (sscRNA-seq UMAP/pseudospatial eFP Browser Viewer)
+# SUPeR Viewer (Single cell Umap/Pseudospatial eFP bRowser Viewer)
 
-Preliminary SUPeR Viewer which accesses BAR API (runs local). To view your own h5ad and SVG without the BAR API, see [Previewing your own h5ad and SVG](#previewing-your-own-h5ad-and-svg).
+Preliminary SUPeR Viewer (MVP) which accesses BAR API (runs local). To view your own h5ad and SVG without the BAR API, see [Previewing your own h5ad and SVG](#previewing-your-own-h5ad-and-svg).
 For one gene in one single-cell dataset, `mini_app.py` shows a coloured eFP diagram, a UMAP of single cells and a violin panel. On the server and with `--local`, all data comes from the BAR API (`https://bar.utoronto.ca/api_dev`). With `--data`, it reads your own file instead.
 
 ## Previewing your own h5ad and SVG
